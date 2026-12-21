@@ -190,11 +190,15 @@ pub(super) fn recv_fds(sock: RawFd, buf: &mut [u8]) -> io::Result<(usize, Vec<Ow
         }
         break rc;
     };
+    fn cmsg_len_to_usize(len: impl TryInto<usize>) -> usize {
+        len.try_into().unwrap_or(usize::MAX)
+    }
+
     let mut raw_received = Vec::new();
     let msg_flags = unsafe {
         let control_start = (*msg_ptr).msg_control as usize;
-        let control_end = control_start
-            .saturating_add(usize::try_from((*msg_ptr).msg_controllen).unwrap_or(usize::MAX));
+        let control_end =
+            control_start.saturating_add(cmsg_len_to_usize((*msg_ptr).msg_controllen));
         let mut cmsg = libc::CMSG_FIRSTHDR(msg_ptr);
         while !cmsg.is_null() {
             let cmsg_addr = cmsg as usize;
@@ -203,7 +207,7 @@ pub(super) fn recv_fds(sock: RawFd, buf: &mut [u8]) -> io::Result<(usize, Vec<Ow
             }
             if (*cmsg).cmsg_level == libc::SOL_SOCKET && (*cmsg).cmsg_type == libc::SCM_RIGHTS {
                 let cmsg_end = cmsg_addr
-                    .saturating_add((*cmsg).cmsg_len as usize)
+                    .saturating_add(cmsg_len_to_usize((*cmsg).cmsg_len))
                     .min(control_end);
                 let data_addr = libc::CMSG_DATA(cmsg) as usize;
                 let payload_bytes = cmsg_end.saturating_sub(data_addr);
