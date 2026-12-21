@@ -1,0 +1,81 @@
+#pragma xidlc package fastnet-target-gateway
+#pragma xidlc version v0.0.1
+#pragma xidlc service http://127.0.0.1:18200 dev
+
+struct TargetLabel {
+    string key;
+    string value;
+};
+
+struct TargetBackend {
+    string ip;
+    int32 port;
+};
+
+struct TargetPortBackends {
+    int32 listen_port;
+    sequence<TargetBackend> backends;
+};
+
+struct TargetRecord {
+    string ip;
+    sequence<TargetLabel> labels;
+    sequence<string> dns_names;
+    sequence<TargetPortBackends> backends;
+};
+
+struct TargetSplitDnsZone {
+    string domain_suffix;
+    sequence<string> nameservers;
+};
+
+struct TargetOverlayMetadata {
+    @optional
+    string plugin_id;
+    @optional
+    string magic_dns_suffix;
+    sequence<TargetSplitDnsZone> split_dns_zones;
+    sequence<string> advertised_subnets;
+    @optional
+    sequence<string> bypass_endpoints;
+};
+
+struct TargetSnapshotRequest {
+    int64 generation;
+    int64 lease_ttl_secs;
+    sequence<TargetRecord> targets;
+    @optional
+    string upstream_proxy;
+    @optional
+    TargetOverlayMetadata overlay;
+};
+
+struct TargetHeartbeatRequest {
+    int64 generation;
+    int64 lease_ttl_secs;
+};
+
+struct TargetGatewayHealth {
+    boolean synced;
+    int64 generation;
+    int64 target_count;
+    int64 active_subscriptions;
+    int64 active_sessions;
+    @optional
+    string upstream_proxy;
+};
+
+interface TargetGateway {
+    @put(path = "/v1/targets")
+    TargetGatewayHealth put_targets(
+        TargetSnapshotRequest snapshot
+    );
+
+    @post(path = "/v1/targets/heartbeat")
+    TargetGatewayHealth heartbeat(
+        TargetHeartbeatRequest request
+    );
+
+    @get(path = "/v1/targets/health")
+    TargetGatewayHealth health();
+};

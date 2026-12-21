@@ -1,0 +1,203 @@
+#pragma xidlc package fastnet-connector-plugin
+#pragma xidlc version v0.0.1
+
+enum ConnectorAuthState {
+    Stopped,
+    NeedsLogin,
+    Authenticating,
+    Connected,
+    SeatLimitReached,
+    Expired,
+    Error
+};
+
+enum ConnectorAuthKeyKind {
+    AuthKey,
+    AccountNumber,
+    SubscriptionUrl
+};
+
+enum ConnectorPermission {
+    ExitNode,
+    MeshPeers,
+    SubnetRoutes,
+    MagicDns,
+    BypassRoutes,
+    SocketProtect,
+    NetworkOutbound,
+    LocalSecrets
+};
+
+struct ConnectorAuthCapabilities {
+    boolean supports_oauth_url;
+    boolean supports_auth_key;
+    boolean supports_custom_control_url;
+    @optional
+    ConnectorAuthKeyKind auth_key_kind;
+    @optional
+    boolean supports_seat_management;
+    @optional
+    boolean supports_config_file;
+};
+
+struct ConnectorExitFilterSpec {
+    string tag;
+    string label;
+};
+
+struct ConnectorNetworkCapabilities {
+    boolean supports_magic_dns;
+    boolean supports_subnet_routes;
+    boolean supports_exit_nodes;
+    @optional
+    boolean supports_router_sharing;
+};
+
+struct ConnectorFeatureSpec {
+    string id;
+    string display_name;
+    boolean fail_closed_exit;
+};
+
+struct ConnectorFeatureState {
+    string id;
+    boolean enabled;
+    boolean active;
+};
+
+struct ConnectorPluginManifest {
+    string plugin_id;
+    string display_name;
+    string version;
+    int32 api_version;
+    ConnectorAuthCapabilities auth;
+    ConnectorNetworkCapabilities network;
+    @optional
+    sequence<ConnectorPermission> permissions;
+    @optional
+    sequence<ConnectorFeatureSpec> features;
+    @optional
+    sequence<ConnectorExitFilterSpec> exit_filters;
+};
+
+struct ConnectorPluginStatus {
+    ConnectorAuthState auth_state;
+    @optional
+    string auth_url;
+    @optional
+    string account_name;
+    @optional
+    string network_name;
+    @optional
+    string self_ipv4;
+    @optional
+    string self_ipv6;
+    @optional
+    string magic_dns_suffix;
+    @optional
+    string control_url;
+    @optional
+    int64 key_expires_at_unix;
+    @optional
+    string seat_id;
+    sequence<string> advertised_subnets;
+    @optional
+    string last_error;
+    @optional
+    sequence<ConnectorFeatureState> features;
+};
+
+struct ConnectorSeat {
+    string seat_id;
+    string label;
+    @optional
+    string ipv4;
+    @optional
+    string created_at;
+    boolean is_current;
+};
+
+struct ConnectorOauthLoginRequest {
+    @optional
+    string control_url;
+    @optional
+    string hostname;
+};
+
+struct ConnectorKeyLoginRequest {
+    string auth_key;
+    @optional
+    string control_url;
+    @optional
+    string hostname;
+};
+
+struct ConnectorRevokeSeatRequest {
+    string seat_id;
+};
+
+struct ConnectorExitNodeRequest {
+    @optional
+    string exit_node_ip;
+};
+
+struct ConnectorSetFeatureRequest {
+    string id;
+    boolean enabled;
+};
+
+struct ConnectorPingRequest {
+    string peer_ip;
+};
+
+struct ConnectorPingResult {
+    string channel;
+    @optional
+    int64 latency_ms;
+    @optional
+    string error;
+};
+
+interface ConnectorPluginControl {
+    @get(path = "/v1/plugin/manifest")
+    ConnectorPluginManifest manifest();
+
+    @get(path = "/v1/plugin/status")
+    ConnectorPluginStatus status();
+
+    @post(path = "/v1/plugin/auth/oauth")
+    ConnectorPluginStatus start_oauth_login(
+        ConnectorOauthLoginRequest request
+    );
+
+    @post(path = "/v1/plugin/auth/key")
+    ConnectorPluginStatus login_with_key(
+        ConnectorKeyLoginRequest request
+    );
+
+    @post(path = "/v1/plugin/auth/logout")
+    ConnectorPluginStatus logout();
+
+    @get(path = "/v1/plugin/seats")
+    sequence<ConnectorSeat> list_seats();
+
+    @post(path = "/v1/plugin/seats/revoke")
+    ConnectorPluginStatus revoke_seat(
+        ConnectorRevokeSeatRequest request
+    );
+
+    @post(path = "/v1/plugin/exit-node")
+    ConnectorPluginStatus set_exit_node(
+        ConnectorExitNodeRequest request
+    );
+
+    @post(path = "/v1/plugin/features")
+    ConnectorPluginStatus set_feature(
+        ConnectorSetFeatureRequest request
+    );
+
+    @post(path = "/v1/plugin/ping")
+    ConnectorPingResult ping_peer(
+        ConnectorPingRequest request
+    );
+};

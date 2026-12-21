@@ -1,0 +1,7 @@
+**/target/
+dist/
+**/build/
+**/.gradle/
+**/local.properties
+**/keystore.properties
+**/.DS_Store

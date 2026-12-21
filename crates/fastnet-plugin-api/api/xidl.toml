@@ -1,0 +1,6 @@
+name = "fastnet-plugin-api"
+version = "0.1.0"
+files = ["*.idl"]
+compiler = ">=0.107"
+
+[dependencies]

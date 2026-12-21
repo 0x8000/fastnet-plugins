@@ -1,0 +1,22 @@
+Read-Only Source License (ROSL) v1.0
+
+Copyright (c) 2026 FastNet. All Rights Reserved.
+
+1. Ownership & Reservation of Rights
+This source code and all associated documentation, files, and materials (collectively, the "Source Code") are the exclusive proprietary property of the Copyright Holder. Except for the strictly limited, revocable viewing permission expressly stated in Section 2, ALL RIGHTS ARE RESERVED. No title, ownership, or intellectual property rights are transferred or licensed to you, whether expressly, by implication, estoppel, or otherwise.
+
+2. Limited & Revocable Viewing Permission
+Under this Read-Only Source License (ROSL), the Copyright Holder grants you a personal, non-exclusive, non-transferable, non-sublicensable, and REVOCABLE AT WILL permission solely to visually read the Source Code online for passive reference or security review purposes ("Permitted Viewing").
+
+3. Strict Prohibitions
+Without the prior specific written authorization of the Copyright Holder, you shall NOT, directly or indirectly:
+(a) Copy, clone, fork, mirror, download, archive, or redistribute the Source Code, in whole or in part, on any platform or medium;
+(b) Compile, build, execute, deploy, host, or run the Source Code in any environment (whether commercial, non-commercial, personal, or internal);
+(c) Modify, translate, adapt, reverse-assemble, or create any derivative works based upon the Source Code;
+(d) Use any portion of the Source Code for training, fine-tuning, evaluating, or inputting into any machine learning, artificial intelligence, or large language models.
+
+4. Unilateral Revocation & Termination
+The Copyright Holder reserves the right to revoke, suspend, or modify this Permitted Viewing permission at any time, for any reason or no reason, globally or with respect to any specific individual or entity, without prior notice (including by removing public access, updating this file, or issuing a written notice). Upon revocation or any breach of Section 3, your permission terminates immediately, and you must promptly destroy any cached or local copies in your possession.
+
+5. Disclaimer of Warranty & Limitation of Liability
+THE SOURCE CODE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THE SOURCE CODE.

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Headless companion native-binary plugin APK for FastNet.
+      Declares no launcher activity so the user's home screen stays clean;
+      FastNet discovers this package via PackageManager.queryIntentContentProviders
+      for io.fastnet.plugin.ACTION_NATIVE_PLUGIN, requires explicit user TOFU
+      approval and OS Keychain-pinned APK X.509 SHA-256 verification, and
+      executes libfastnet_plugin_clash.so out-of-process from
+      applicationInfo.nativeLibraryDir.
+    -->
+    <application
+        android:label="FastNet Clash Connector"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:hasCode="true">
+
+        <provider
+            android:name=".ClashNativePluginProvider"
+            android:authorities="${applicationId}.provider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.fastnet.plugin.ACTION_NATIVE_PLUGIN" />
+            </intent-filter>
+
+            <meta-data
+                android:name="io.fastnet.plugin.id"
+                android:value="clash" />
+            <meta-data
+                android:name="io.fastnet.plugin.binary"
+                android:value="libfastnet_plugin_clash.so" />
+        </provider>
+    </application>
+</manifest>

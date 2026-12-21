@@ -1,0 +1,29 @@
+{
+  "format_version": 1,
+  "plugin_id": "clash",
+  "display_name": "Clash",
+  "version": "0.2.2",
+  "api_version": 1,
+  "description": "Pure-Rust Clash/Mihomo exit-node and rule-based proxy connector backed by meow-rs.",
+  "permissions": [
+    "ExitNode",
+    "BypassRoutes",
+    "SocketProtect",
+    "NetworkOutbound",
+    "LocalSecrets"
+  ],
+  "auth": {
+    "supports_oauth_url": false,
+    "supports_auth_key": true,
+    "supports_custom_control_url": false,
+    "auth_key_kind": "SubscriptionUrl",
+    "supports_seat_management": false,
+    "supports_config_file": true
+  },
+  "network": {
+    "supports_magic_dns": false,
+    "supports_subnet_routes": false,
+    "supports_exit_nodes": true,
+    "supports_router_sharing": false
+  }
+}

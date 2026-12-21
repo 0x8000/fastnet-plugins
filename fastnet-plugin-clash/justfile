@@ -1,0 +1,96 @@
+set shell := ["bash", "-c"]
+
+[working-directory(source_directory())]
+build:
+    cargo build --release -p fastnet-plugin-clash
+
+# Packages the release binary into a signed fixed-layout FastNet plugin `.zip` bundle
+# ready for drag-and-drop installation in `/settings/connectors`.
+[working-directory(source_directory())]
+package: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    case "$OS" in
+        darwin) OS="macos" ;;
+        mingw*|msys*|cygwin*) OS="windows" ;;
+    esac
+    ARCH="$(uname -m)"
+    case "$ARCH" in
+        arm64) ARCH="aarch64" ;;
+        amd64) ARCH="x86_64" ;;
+    esac
+    mkdir -p dist
+    ../target/release/fastnet-plugin-clash --pack-zip "dist/fastnet-plugin-clash-${OS}-${ARCH}.zip"
+
+# Atomically installs the standalone fastnet-plugin-clash binary into FastNet's
+# update-safe user plugin directory (outside FastNet's application bundle/install dir).
+[working-directory(source_directory())]
+install: build
+    ../target/release/fastnet-plugin-clash --install
+
+[working-directory(source_directory())]
+uninstall: build
+    ../target/release/fastnet-plugin-clash --uninstall
+
+[working-directory(source_directory())]
+test:
+    cargo test -p fastnet-plugin-clash
+
+[working-directory(source_directory())]
+clippy:
+    cargo clippy -p fastnet-plugin-clash --all-targets -- -D warnings
+
+[working-directory(source_directory())]
+build-android-so: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    MISE_ROOT="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+    SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$MISE_ROOT/installs/android-sdk}}"
+    if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -d "$SDK_ROOT/ndk" ]; then
+        LATEST_NDK="$(ls -1 "$SDK_ROOT/ndk" | sort -V | tail -n 1)"
+        if [ -n "$LATEST_NDK" ]; then
+            export ANDROID_NDK_HOME="$SDK_ROOT/ndk/$LATEST_NDK"
+        fi
+    fi
+    ../target/release/fastnet-plugin-clash \
+        --write-android-manifest android/app/src/main/assets/fastnet-plugin/manifest.json
+    cargo ndk -t arm64-v8a build --release -p fastnet-plugin-clash
+    rm -rf android/app/src/main/jniLibs
+    mkdir -p android/app/src/main/jniLibs/arm64-v8a
+    cp -f ../target/aarch64-linux-android/release/fastnet-plugin-clash \
+        android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
+
+[working-directory(source_directory())]
+test-android:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    MISE_ROOT="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+    export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$MISE_ROOT/installs/android-sdk}}"
+    GRADLEW="./android/gradlew"
+    if [ ! -x "$GRADLEW" ]; then
+        echo "error: missing Android Gradle wrapper at $GRADLEW" >&2
+        exit 1
+    fi
+    "$GRADLEW" --project-dir android testDebugUnitTest
+
+[working-directory(source_directory())]
+build-android: build-android-so
+    #!/usr/bin/env bash
+    set -euo pipefail
+    MISE_ROOT="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+    export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$MISE_ROOT/installs/android-sdk}}"
+    GRADLEW="./android/gradlew"
+    if [ ! -x "$GRADLEW" ]; then
+        echo "error: missing Android Gradle wrapper at $GRADLEW" >&2
+        exit 1
+    fi
+    TASKS=(assembleDebug)
+    if [ -f android/keystore.properties ] || {
+        [ -n "${FASTNET_ANDROID_KEYSTORE_PATH:-}" ] &&
+        [ -n "${FASTNET_ANDROID_KEYSTORE_PASSWORD:-}" ] &&
+        [ -n "${FASTNET_ANDROID_KEY_ALIAS:-}" ];
+    }; then
+        TASKS+=(assembleRelease)
+    fi
+    "$GRADLEW" --project-dir android "${TASKS[@]}"
