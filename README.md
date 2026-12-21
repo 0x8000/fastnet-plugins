@@ -16,7 +16,10 @@ Rust workspace for FastNet connector plugins. Plugins build, sign, and run again
 
 ## Build, test, lint
 
+Install repository tools with `mise`:
+
 ```bash
+mise install
 just test
 just lint
 ```
@@ -32,7 +35,7 @@ cargo run -p fastnet-plugin-clash -- --fastnet-plugin-manifest
 cargo run -p fastnet-plugin-clash -- \
   --pack-zip dist/fastnet-plugin-clash.zip \
   --publisher github.com:0x8000/fastnet-plugins \
-  --signing-key "$HOME/.local/state/fastnet/plugins/clash/clash-signer.key"
+  --signing-key "$FASTNET_PLUGIN_SIGNING_KEY_FILE"
 cargo run -p fastnet-plugin-clash -- \
   --write-android-manifest fastnet-plugin-clash/android/app/src/main/assets/fastnet-plugin/manifest.json
 ```
@@ -40,3 +43,20 @@ cargo run -p fastnet-plugin-clash -- \
 `--publisher` is a DNS hostname or `github.com:owner/repo`. Leave it unset for a self-signed bundle. `--signing-key` loads an Ed25519 PKCS#8 key file or creates one with mode `0600` when the path is missing.
 
 Android Gradle commands use `fastnet-plugin-clash/android/gradlew`.
+
+## Publisher keys
+
+`.well-known/fastnet-plugins.json` is the public Ed25519 key manifest for `github.com:0x8000/fastnet-plugins`. Each `keys` entry is base64 for 32 raw bytes. Release bundles signed with `--publisher github.com:0x8000/fastnet-plugins` must use one of those keys.
+
+## CI and releases
+
+- `.github/workflows/ci.yaml` checks formatting, Clippy, tests, the publisher manifest, and `Cargo.lock`, then packages all six targets.
+- `.github/workflows/build-artifacts.yaml` builds Linux x86_64, Linux aarch64, macOS aarch64, Windows x86_64, Windows aarch64, and Android arm64-v8a.
+- `.github/workflows/release-please.yaml` opens release PRs from `master` and uploads GitHub Release assets when a release is created. `release-please` bumps `Cargo.toml`, the Android `versionName`, and the Android plugin manifest. Android `versionCode` is `major * 10000 + minor * 100 + patch`.
+- `.github/workflows/release.yaml` packages and uploads assets for `v*` tags.
+
+Optional GitHub Actions secrets:
+
+- `RELEASE_PLEASE_TOKEN` — token used by release-please. Falls back to `GITHUB_TOKEN`.
+- `FASTNET_PLUGIN_SIGNING_KEY` — base64 PKCS#8 Ed25519 signing key. When unset, packaging uses a temporary self-signed key and does not set a publisher.
+- `FASTNET_ANDROID_KEYSTORE_BASE64`, `FASTNET_ANDROID_KEYSTORE_PASSWORD`, `FASTNET_ANDROID_KEY_ALIAS`, `FASTNET_ANDROID_KEY_PASSWORD` — sign the Android release APK. When unset, CI builds a debug APK.

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          components: rustfmt, clippy
+      - name: Install system C/C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang libclang-dev pkg-config perl nasm
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate publisher keys and Cargo.lock
+        run: |
+          set -euo pipefail
+          python3 scripts/sync_cargo_lock_versions.py --keys-only
+          python3 scripts/sync_cargo_lock_versions.py --check
+          python3 -m unittest scripts/test_sync_cargo_lock_versions.py
+      - name: Lint and test
+        run: |
+          just lint
+          just test
+
+  package:
+    name: Package all targets
+    uses: ./.github/workflows/build-artifacts.yaml
+    with:
+      upload_release: false
+    secrets: inherit

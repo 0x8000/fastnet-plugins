@@ -1,0 +1,364 @@
+name: Build artifacts
+
+on:
+  workflow_call:
+    inputs:
+      upload_release:
+        description: Upload packaged artifacts to a GitHub Release
+        type: boolean
+        required: true
+      release_tag:
+        description: Release tag that receives assets when upload_release is true
+        type: string
+        required: false
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-x86_64:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - name: Install system C/C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang libclang-dev pkg-config perl nasm
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build release binary
+        run: cargo build --release -p fastnet-plugin-clash --target x86_64-unknown-linux-gnu
+      - name: Package plugin zip
+        env:
+          FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
+        run: |
+          bash scripts/package_desktop_bundle.sh \
+            target/x86_64-unknown-linux-gnu/release/fastnet-plugin-clash \
+            dist/fastnet-plugin-clash-linux-x86_64.zip \
+            linux-x86_64 \
+            fastnet-plugin-clash
+      - name: Wipe signing key
+        if: always()
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-linux-x86_64.zip
+          path: dist/fastnet-plugin-clash-linux-x86_64.zip
+          if-no-files-found: error
+
+  linux-aarch64:
+    name: Linux aarch64
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - name: Install system C/C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang libclang-dev pkg-config perl
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build release binary
+        run: cargo build --release -p fastnet-plugin-clash --target aarch64-unknown-linux-gnu
+      - name: Package plugin zip
+        env:
+          FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
+        run: |
+          bash scripts/package_desktop_bundle.sh \
+            target/aarch64-unknown-linux-gnu/release/fastnet-plugin-clash \
+            dist/fastnet-plugin-clash-linux-aarch64.zip \
+            linux-aarch64 \
+            fastnet-plugin-clash
+      - name: Wipe signing key
+        if: always()
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-linux-aarch64.zip
+          path: dist/fastnet-plugin-clash-linux-aarch64.zip
+          if-no-files-found: error
+
+  macos-aarch64:
+    name: macOS aarch64
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: aarch64-apple-darwin
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build release binary
+        run: cargo build --release -p fastnet-plugin-clash --target aarch64-apple-darwin
+      - name: Package plugin zip
+        env:
+          FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
+        run: |
+          bash scripts/package_desktop_bundle.sh \
+            target/aarch64-apple-darwin/release/fastnet-plugin-clash \
+            dist/fastnet-plugin-clash-macos-aarch64.zip \
+            macos-aarch64 \
+            fastnet-plugin-clash
+      - name: Wipe signing key
+        if: always()
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-macos-aarch64.zip
+          path: dist/fastnet-plugin-clash-macos-aarch64.zip
+          if-no-files-found: error
+
+  windows-x86_64:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Configure Windows C/C++ build environment
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy -Scope Process Bypass
+          ./scripts/setup_windows_build_env.ps1 -RequireNasm
+      - name: Build release binary
+        run: cargo build --release -p fastnet-plugin-clash --target x86_64-pc-windows-msvc
+      - name: Package plugin zip
+        env:
+          FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
+        shell: bash
+        run: |
+          bash scripts/package_desktop_bundle.sh \
+            target/x86_64-pc-windows-msvc/release/fastnet-plugin-clash.exe \
+            dist/fastnet-plugin-clash-windows-x86_64.zip \
+            windows-x86_64 \
+            fastnet-plugin-clash.exe
+      - name: Wipe signing key
+        if: always()
+        shell: bash
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-windows-x86_64.zip
+          path: dist/fastnet-plugin-clash-windows-x86_64.zip
+          if-no-files-found: error
+
+  windows-aarch64:
+    name: Windows aarch64
+    runs-on: windows-11-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: aarch64-pc-windows-msvc
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Configure Windows ARM64 C/C++ build environment
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy -Scope Process Bypass
+          ./scripts/setup_windows_build_env.ps1
+      - name: Build release binary
+        run: cargo build --release -p fastnet-plugin-clash --target aarch64-pc-windows-msvc
+      - name: Package plugin zip
+        env:
+          FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
+        shell: bash
+        run: |
+          bash scripts/package_desktop_bundle.sh \
+            target/aarch64-pc-windows-msvc/release/fastnet-plugin-clash.exe \
+            dist/fastnet-plugin-clash-windows-aarch64.zip \
+            windows-aarch64 \
+            fastnet-plugin-clash.exe
+      - name: Wipe signing key
+        if: always()
+        shell: bash
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-windows-aarch64.zip
+          path: dist/fastnet-plugin-clash-windows-aarch64.zip
+          if-no-files-found: error
+
+  android-arm64:
+    name: Android arm64-v8a
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          targets: aarch64-linux-android
+      - name: Install system C/C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang libclang-dev pkg-config perl nasm unzip
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: github:xidl/xidl just cmake ninja github:bbqsrc/cargo-ndk java android-sdk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Android SDK components
+        run: |
+          set -euo pipefail
+          mise run android:sdk
+          sdk_root="$(mise where android-sdk)"
+          {
+            echo "ANDROID_HOME=${sdk_root}"
+            echo "ANDROID_SDK_ROOT=${sdk_root}"
+            echo "ANDROID_NDK_HOME=${sdk_root}/ndk/29.0.13846066"
+            echo "ANDROID_NDK_ROOT=${sdk_root}/ndk/29.0.13846066"
+          } >> "$GITHUB_ENV"
+      - name: Regenerate Android manifest
+        run: |
+          set -euo pipefail
+          cargo build --release -p fastnet-plugin-clash
+          ./target/release/fastnet-plugin-clash \
+            --write-android-manifest fastnet-plugin-clash/android/app/src/main/assets/fastnet-plugin/manifest.json
+          git diff --exit-code -- fastnet-plugin-clash/android/app/src/main/assets/fastnet-plugin/manifest.json
+      - name: Build arm64-v8a native binary
+        run: |
+          set -euo pipefail
+          cargo ndk -t arm64-v8a build --release -p fastnet-plugin-clash
+          mkdir -p fastnet-plugin-clash/android/app/src/main/jniLibs/arm64-v8a
+          cp -f target/aarch64-linux-android/release/fastnet-plugin-clash \
+            fastnet-plugin-clash/android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
+      - name: Run Android unit tests
+        run: |
+          set -euo pipefail
+          chmod +x ./fastnet-plugin-clash/android/gradlew
+          ./fastnet-plugin-clash/android/gradlew --project-dir fastnet-plugin-clash/android testDebugUnitTest
+      - name: Prepare Android signing
+        env:
+          FASTNET_ANDROID_KEYSTORE_BASE64: ${{ secrets.FASTNET_ANDROID_KEYSTORE_BASE64 }}
+          FASTNET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEYSTORE_PASSWORD }}
+          FASTNET_ANDROID_KEY_ALIAS: ${{ secrets.FASTNET_ANDROID_KEY_ALIAS }}
+          FASTNET_ANDROID_KEY_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${FASTNET_ANDROID_KEYSTORE_BASE64:-}" ] \
+            && [ -n "${FASTNET_ANDROID_KEYSTORE_PASSWORD:-}" ] \
+            && [ -n "${FASTNET_ANDROID_KEY_ALIAS:-}" ] \
+            && [ -n "${FASTNET_ANDROID_KEY_PASSWORD:-}" ]; then
+            umask 077
+            keystore="${RUNNER_TEMP}/fastnet-android.keystore"
+            printf '%s' "$FASTNET_ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+            echo "FASTNET_ANDROID_SIGN=true" >> "$GITHUB_ENV"
+            echo "FASTNET_ANDROID_KEYSTORE_PATH=${keystore}" >> "$GITHUB_ENV"
+          else
+            echo "FASTNET_ANDROID_SIGN=false" >> "$GITHUB_ENV"
+          fi
+      - name: Assemble APK
+        env:
+          FASTNET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEYSTORE_PASSWORD }}
+          FASTNET_ANDROID_KEY_ALIAS: ${{ secrets.FASTNET_ANDROID_KEY_ALIAS }}
+          FASTNET_ANDROID_KEY_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gradle=./fastnet-plugin-clash/android/gradlew
+          chmod +x "$gradle"
+          mkdir -p dist
+          if [ "${FASTNET_ANDROID_SIGN}" = "true" ]; then
+            "$gradle" --project-dir fastnet-plugin-clash/android assembleRelease
+            cp fastnet-plugin-clash/android/app/build/outputs/apk/release/app-release.apk \
+              dist/fastnet-plugin-clash-android-arm64-v8a.apk
+          else
+            "$gradle" --project-dir fastnet-plugin-clash/android assembleDebug
+            cp fastnet-plugin-clash/android/app/build/outputs/apk/debug/app-debug.apk \
+              dist/fastnet-plugin-clash-android-arm64-v8a-debug.apk
+          fi
+      - name: Remove Android keystore
+        if: always()
+        run: bash scripts/wipe_signing_material.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastnet-plugin-clash-android-arm64-v8a
+          path: dist/fastnet-plugin-clash-android-arm64-v8a*.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release assets
+    needs:
+      - linux-x86_64
+      - linux-aarch64
+      - macos-aarch64
+      - windows-x86_64
+      - windows-aarch64
+      - android-arm64
+    if: ${{ inputs.upload_release && success() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Require release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_TAG"
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+          merge-multiple: true
+      - name: Collect assets and write SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+          find downloaded -type f ! -name SHA256SUMS.txt -print0 |
+            while IFS= read -r -d '' file; do
+              base="$(basename "$file")"
+              if [ -e "dist/${base}" ]; then
+                echo "duplicate release asset ${base}" >&2
+                exit 1
+              fi
+              cp -f "$file" "dist/${base}"
+            done
+          mapfile -t assets < <(find dist -maxdepth 1 -type f -printf '%f\n' | sort)
+          if [ "${#assets[@]}" -ne 6 ]; then
+            echo "expected 6 release assets, found ${#assets[@]}" >&2
+            printf '  %s\n' "${assets[@]}" >&2
+            find downloaded -type f -print >&2
+            exit 1
+          fi
+          sums="${RUNNER_TEMP}/SHA256SUMS.txt"
+          (
+            cd dist
+            printf '%s\n' "${assets[@]}" | xargs -d '\n' sha256sum
+          ) > "$sums"
+          mv "$sums" dist/SHA256SUMS.txt
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" dist/* --clobber

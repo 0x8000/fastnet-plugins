@@ -6,6 +6,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun fastnetVersionCode(versionName: String): Int {
+    val core = versionName.removePrefix("v").substringBefore("-").substringBefore("+")
+    val parts = core.split(".")
+    fun component(index: Int): Int {
+        val raw = parts.getOrElse(index) { "0" }
+        return raw.toIntOrNull()
+            ?: throw GradleException("Android versionName '$versionName' has invalid component '$raw'")
+    }
+    return component(0) * 10000 + component(1) * 100 + component(2)
+}
+
 android {
     namespace = "io.fastnet.plugin.clash"
     compileSdk = 36
@@ -14,8 +25,8 @@ android {
         applicationId = "io.fastnet.plugin.clash"
         minSdk = 24
         targetSdk = 36
-        versionCode = 202
-        versionName = "0.2.2"
+        versionName = "0.2.2" // x-release-please-version
+        versionCode = fastnetVersionCode(requireNotNull(versionName))
     }
 
     val keystorePropertiesFile = rootProject.file("keystore.properties")
