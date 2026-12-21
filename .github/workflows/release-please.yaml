@@ -1,60 +1,81 @@
-name: release-please
+name: Release Please
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
-    name: Release please
-    runs-on: ubuntu-22.04
+    name: Maintain release PR and version tags
+    runs-on: ubuntu-latest
     outputs:
-      prs_created: ${{ steps.release.outputs.prs_created }}
-      prs: ${{ steps.release.outputs.prs }}
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      publish_inline: ${{ steps.publish-mode.outputs.publish_inline }}
     steps:
-      - uses: googleapis/release-please-action@v4
-        id: release
+      - id: release
+        uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
 
-  sync-cargo-lock:
-    name: Sync Cargo.lock on the release PR
-    needs: release-please
-    if: needs.release-please.outputs.prs_created == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ fromJSON(needs.release-please.outputs.prs)[0].headBranchName }}
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
-      - name: Sync Cargo.lock versions
-        run: python3 scripts/sync_cargo_lock_versions.py
-      - name: Commit Cargo.lock when it changes
+      - id: publish-mode
+        name: Determine release publish mode
+        if: steps.release.outputs.release_created == 'true'
         env:
-          RELEASE_BRANCH: ${{ fromJSON(needs.release-please.outputs.prs)[0].headBranchName }}
+          HAS_RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- Cargo.lock; then
-            echo "Cargo.lock already matches the workspace version"
-            exit 0
+          # Tags pushed with GITHUB_TOKEN do not trigger on.push.tags workflows;
+          # publish inline unless a custom RELEASE_PLEASE_TOKEN PAT is configured.
+          if [ "$HAS_RELEASE_PLEASE_TOKEN" = "true" ]; then
+            echo "publish_inline=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish_inline=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - if: steps.release.outputs.prs_created == 'true'
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Sync Cargo.lock versions on release PR branches
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          RELEASE_PRS: ${{ steps.release.outputs.prs }}
+        run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Cargo.lock
-          git commit -m "chore: sync Cargo.lock versions"
-          git push origin "HEAD:${RELEASE_BRANCH}"
+          branches_output="$(jq -r '.[].headBranchName' <<<"$RELEASE_PRS")"
+          while IFS= read -r branch; do
+            [ -n "$branch" ] || continue
+            git fetch origin "$branch"
+            git checkout -B "$branch" "origin/$branch"
+            python3 scripts/sync_cargo_lock_versions.py
+            if ! git diff --quiet -- Cargo.lock; then
+              git add -- Cargo.lock
+              git commit --amend --no-edit
+              git push --force-with-lease origin "HEAD:$branch"
+            fi
+          done <<<"$branches_output"
 
   release:
-    name: Build release assets
+    name: Publish release assets
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.publish_inline == 'true'
     uses: ./.github/workflows/build-artifacts.yaml
     with:
       upload_release: true

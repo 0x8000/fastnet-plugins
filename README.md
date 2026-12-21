@@ -54,6 +54,7 @@ Android Gradle commands use `fastnet-plugin-clash/android/gradlew`.
 - `.github/workflows/build-artifacts.yaml` builds Linux x86_64, Linux aarch64, macOS aarch64, Windows x86_64, Windows aarch64, and Android arm64-v8a.
 - `.github/workflows/release-please.yaml` opens release PRs from `master` and uploads GitHub Release assets when a release is created. `release-please` bumps `Cargo.toml`, the Android `versionName`, and the Android plugin manifest. Android `versionCode` is `major * 10000 + minor * 100 + patch`.
 - `.github/workflows/release.yaml` packages and uploads assets for `v*` tags.
+- `.github/dependabot.yml` and `.github/workflows/dependabot-automerge.yml` keep GitHub Actions versions up to date.
 
 Optional GitHub Actions secrets:
 

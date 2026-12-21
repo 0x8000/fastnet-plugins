@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: x86_64-unknown-linux-gnu
@@ -51,10 +51,10 @@ jobs:
       - name: Wipe signing key
         if: always()
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-linux-x86_64.zip
           path: dist/fastnet-plugin-clash-linux-x86_64.zip
+          archive: false
           if-no-files-found: error
 
   linux-aarch64:
@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: aarch64-unknown-linux-gnu
@@ -90,10 +90,10 @@ jobs:
       - name: Wipe signing key
         if: always()
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-linux-aarch64.zip
           path: dist/fastnet-plugin-clash-linux-aarch64.zip
+          archive: false
           if-no-files-found: error
 
   macos-aarch64:
@@ -101,7 +101,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: aarch64-apple-darwin
@@ -125,10 +125,10 @@ jobs:
       - name: Wipe signing key
         if: always()
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-macos-aarch64.zip
           path: dist/fastnet-plugin-clash-macos-aarch64.zip
+          archive: false
           if-no-files-found: error
 
   windows-x86_64:
@@ -136,7 +136,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: x86_64-pc-windows-msvc
@@ -167,10 +167,10 @@ jobs:
         if: always()
         shell: bash
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-windows-x86_64.zip
           path: dist/fastnet-plugin-clash-windows-x86_64.zip
+          archive: false
           if-no-files-found: error
 
   windows-aarch64:
@@ -178,7 +178,7 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: aarch64-pc-windows-msvc
@@ -209,10 +209,10 @@ jobs:
         if: always()
         shell: bash
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-windows-aarch64.zip
           path: dist/fastnet-plugin-clash-windows-aarch64.zip
+          archive: false
           if-no-files-found: error
 
   android-arm64:
@@ -220,7 +220,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.95.0
         with:
           targets: aarch64-linux-android
@@ -296,24 +296,27 @@ jobs:
           mkdir -p dist
           if [ "${FASTNET_ANDROID_SIGN}" = "true" ]; then
             "$gradle" --project-dir fastnet-plugin-clash/android assembleRelease
+            apk_path=dist/fastnet-plugin-clash-android-arm64-v8a.apk
             cp fastnet-plugin-clash/android/app/build/outputs/apk/release/app-release.apk \
-              dist/fastnet-plugin-clash-android-arm64-v8a.apk
+              "$apk_path"
           else
             "$gradle" --project-dir fastnet-plugin-clash/android assembleDebug
+            apk_path=dist/fastnet-plugin-clash-android-arm64-v8a-debug.apk
             cp fastnet-plugin-clash/android/app/build/outputs/apk/debug/app-debug.apk \
-              dist/fastnet-plugin-clash-android-arm64-v8a-debug.apk
+              "$apk_path"
           fi
+          echo "APK_PATH=${apk_path}" >> "$GITHUB_ENV"
       - name: Remove Android keystore
         if: always()
         run: bash scripts/wipe_signing_material.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: fastnet-plugin-clash-android-arm64-v8a
-          path: dist/fastnet-plugin-clash-android-arm64-v8a*.apk
+          path: ${{ env.APK_PATH }}
+          archive: false
           if-no-files-found: error
 
   publish:
-    name: Publish GitHub Release assets
+    name: Publish release assets
     needs:
       - linux-x86_64
       - linux-aarch64
@@ -322,7 +325,7 @@ jobs:
       - windows-aarch64
       - android-arm64
     if: ${{ inputs.upload_release && success() }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Require release tag
         env:
@@ -330,10 +333,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$RELEASE_TAG"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: downloaded
           merge-multiple: true
+          skip-decompress: true
       - name: Collect assets and write SHA256SUMS.txt
         run: |
           set -euo pipefail
