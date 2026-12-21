@@ -2,7 +2,7 @@
   "format_version": 1,
   "plugin_id": "clash",
   "display_name": "Clash",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "api_version": 1,
   "description": "Pure-Rust Clash/Mihomo exit-node and rule-based proxy connector backed by meow-rs.",
   "permissions": [
