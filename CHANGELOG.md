@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/0x8000/fastnet-plugins/compare/v0.2.3...v0.2.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* **android,ci:** statically link libc++_static, always build release APK, and run CI only on tags or manual dispatch ([074442e](https://github.com/0x8000/fastnet-plugins/commit/074442e775871b5c58469945703b96f9332cdc34))
+
 ## [0.2.3](https://github.com/0x8000/fastnet-plugins/compare/v0.2.2...v0.2.3) (2026-12-21)
 
 
