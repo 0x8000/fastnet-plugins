@@ -259,6 +259,8 @@ jobs:
           mkdir -p fastnet-plugin-clash/android/app/src/main/jniLibs/arm64-v8a
           cp -f target/aarch64-linux-android/release/fastnet-plugin-clash \
             fastnet-plugin-clash/android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
+          bash scripts/check_android_elf.sh \
+            fastnet-plugin-clash/android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
       - name: Run Android unit tests
         run: |
           set -euo pipefail
@@ -266,44 +268,30 @@ jobs:
           ./fastnet-plugin-clash/android/gradlew --project-dir fastnet-plugin-clash/android testDebugUnitTest
       - name: Prepare Android signing
         env:
+          ANDROID_SIGNING_PRIVATE_KEY: ${{ secrets.ANDROID_SIGNING_PRIVATE_KEY }}
+          ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ANDROID_SIGNING_CERTIFICATE }}
+          ANDROID_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_PRIVATE_KEY_PASSWORD }}
           FASTNET_ANDROID_KEYSTORE_BASE64: ${{ secrets.FASTNET_ANDROID_KEYSTORE_BASE64 }}
           FASTNET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEYSTORE_PASSWORD }}
           FASTNET_ANDROID_KEY_ALIAS: ${{ secrets.FASTNET_ANDROID_KEY_ALIAS }}
           FASTNET_ANDROID_KEY_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -n "${FASTNET_ANDROID_KEYSTORE_BASE64:-}" ] \
-            && [ -n "${FASTNET_ANDROID_KEYSTORE_PASSWORD:-}" ] \
-            && [ -n "${FASTNET_ANDROID_KEY_ALIAS:-}" ] \
-            && [ -n "${FASTNET_ANDROID_KEY_PASSWORD:-}" ]; then
-            umask 077
-            keystore="${RUNNER_TEMP}/fastnet-android.keystore"
-            printf '%s' "$FASTNET_ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
-            echo "FASTNET_ANDROID_SIGN=true" >> "$GITHUB_ENV"
-            echo "FASTNET_ANDROID_KEYSTORE_PATH=${keystore}" >> "$GITHUB_ENV"
-          else
-            echo "FASTNET_ANDROID_SIGN=false" >> "$GITHUB_ENV"
-          fi
-      - name: Assemble APK
-        env:
-          FASTNET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEYSTORE_PASSWORD }}
-          FASTNET_ANDROID_KEY_ALIAS: ${{ secrets.FASTNET_ANDROID_KEY_ALIAS }}
-          FASTNET_ANDROID_KEY_PASSWORD: ${{ secrets.FASTNET_ANDROID_KEY_PASSWORD }}
+        run: bash scripts/prepare_android_signing.sh
+      - name: Assemble and verify release APK
         run: |
           set -euo pipefail
           gradle=./fastnet-plugin-clash/android/gradlew
           chmod +x "$gradle"
           mkdir -p dist
-          if [ "${FASTNET_ANDROID_SIGN}" = "true" ]; then
-            "$gradle" --project-dir fastnet-plugin-clash/android assembleRelease
-            apk_path=dist/fastnet-plugin-clash-android-arm64-v8a.apk
-            cp fastnet-plugin-clash/android/app/build/outputs/apk/release/app-release.apk \
-              "$apk_path"
-          else
-            "$gradle" --project-dir fastnet-plugin-clash/android assembleDebug
-            apk_path=dist/fastnet-plugin-clash-android-arm64-v8a-debug.apk
-            cp fastnet-plugin-clash/android/app/build/outputs/apk/debug/app-debug.apk \
-              "$apk_path"
+          "$gradle" --project-dir fastnet-plugin-clash/android assembleRelease
+          apk_path=dist/fastnet-plugin-clash-android-arm64-v8a.apk
+          cp fastnet-plugin-clash/android/app/build/outputs/apk/release/app-release.apk \
+            "$apk_path"
+          verification="${RUNNER_TEMP}/fastnet-apk-verification"
+          "${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk_path" \
+            > "$verification"
+          cat "$verification"
+          if [ -n "${FASTNET_ANDROID_EXPECTED_CERT_SHA256:-}" ]; then
+            grep -Fq "Signer #1 certificate SHA-256 digest: ${FASTNET_ANDROID_EXPECTED_CERT_SHA256}" "$verification"
           fi
           echo "APK_PATH=${apk_path}" >> "$GITHUB_ENV"
       - name: Remove Android keystore

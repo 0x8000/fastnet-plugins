@@ -50,14 +50,14 @@ Android Gradle commands use `fastnet-plugin-clash/android/gradlew`.
 
 ## CI and releases
 
-- `.github/workflows/ci.yaml` checks formatting, Clippy, tests, the publisher manifest, and `Cargo.lock`, then packages all six targets.
-- `.github/workflows/build-artifacts.yaml` builds Linux x86_64, Linux aarch64, macOS aarch64, Windows x86_64, Windows aarch64, and Android arm64-v8a.
+- `.github/workflows/ci.yaml` runs on manual `workflow_dispatch`: checks formatting, Clippy, tests, the publisher manifest, and `Cargo.lock`, then packages all six targets without uploading a GitHub Release.
+- `.github/workflows/build-artifacts.yaml` builds Linux x86_64, Linux aarch64, macOS aarch64, Windows x86_64, Windows aarch64, and Android arm64-v8a release APKs (statically linked against `libc++_static` + `libc++abi`).
 - `.github/workflows/release-please.yaml` opens release PRs from `master` and uploads GitHub Release assets when a release is created. `release-please` bumps `Cargo.toml`, the Android `versionName`, and the Android plugin manifest. Android `versionCode` is `major * 10000 + minor * 100 + patch`.
-- `.github/workflows/release.yaml` packages and uploads assets for `v*` tags.
+- `.github/workflows/release.yaml` packages and uploads assets for `v*` tags and manual `workflow_dispatch`.
 - `.github/dependabot.yml` and `.github/workflows/dependabot-automerge.yml` keep GitHub Actions versions up to date.
 
 Optional GitHub Actions secrets:
 
 - `RELEASE_PLEASE_TOKEN` — token used by release-please. Falls back to `GITHUB_TOKEN`.
 - `FASTNET_PLUGIN_SIGNING_KEY` — base64 PKCS#8 Ed25519 signing key. When unset, packaging uses a temporary self-signed key and does not set a publisher.
-- `FASTNET_ANDROID_KEYSTORE_BASE64`, `FASTNET_ANDROID_KEYSTORE_PASSWORD`, `FASTNET_ANDROID_KEY_ALIAS`, `FASTNET_ANDROID_KEY_PASSWORD` — sign the Android release APK. When unset, CI builds a debug APK.
+- `ANDROID_SIGNING_PRIVATE_KEY`, `ANDROID_SIGNING_CERTIFICATE`, `ANDROID_SIGNING_PRIVATE_KEY_PASSWORD` (same PEM format as `fastnet`) or `FASTNET_ANDROID_KEYSTORE_BASE64`, `FASTNET_ANDROID_KEYSTORE_PASSWORD`, `FASTNET_ANDROID_KEY_ALIAS`, `FASTNET_ANDROID_KEY_PASSWORD` — sign the Android release APK. When unset, CI builds a release APK signed with an ephemeral self-signed certificate.

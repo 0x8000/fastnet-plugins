@@ -60,6 +60,8 @@ build-android-so: build
     mkdir -p android/app/src/main/jniLibs/arm64-v8a
     cp -f ../target/aarch64-linux-android/release/fastnet-plugin-clash \
         android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
+    bash ../scripts/check_android_elf.sh \
+        android/app/src/main/jniLibs/arm64-v8a/libfastnet_plugin_clash.so
 
 [working-directory(source_directory())]
 test-android:
