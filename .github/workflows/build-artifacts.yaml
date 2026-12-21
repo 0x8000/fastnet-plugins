@@ -98,7 +98,7 @@ jobs:
 
   macos-aarch64:
     name: macOS aarch64
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
