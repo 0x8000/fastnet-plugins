@@ -25,7 +25,7 @@ android {
         applicationId = "io.fastnet.plugin.clash"
         minSdk = 24
         targetSdk = 36
-        versionName = "0.2.3" // x-release-please-version
+        versionName = "0.2.4" // x-release-please-version
         versionCode = fastnetVersionCode(requireNotNull(versionName))
     }
 
