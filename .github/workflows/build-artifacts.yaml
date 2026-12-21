@@ -15,6 +15,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 
 jobs:
   linux-x86_64:
@@ -189,6 +190,17 @@ jobs:
           ./scripts/setup_windows_build_env.ps1
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target aarch64-pc-windows-msvc
+      - name: Diagnose boring-sys bindings on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path target/aarch64-pc-windows-msvc/release/build -Filter bindings.rs -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== $($_.FullName) ($($_.Length) bytes) ==="
+            Get-Content $_.FullName -TotalCount 30
+          }
+          & "$env:LIBCLANG_PATH\clang.exe" --version
+          $env:RUST_LOG = "bindgen=debug"
+          cargo build --release -p boring-sys --target aarch64-pc-windows-msvc -vv 2>&1 | Select-Object -Last 120
       - name: Package plugin zip
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}

@@ -147,8 +147,11 @@ if (-not $libclang) {
 }
 
 Set-GithubEnv "LIBCLANG_PATH" $libclang
-Set-GithubEnv "BINDGEN_EXTRA_CLANG_ARGS" "--target=$targetTriple"
 Write-Host "LIBCLANG_PATH=$libclang"
+$clangExe = Join-Path $libclang "clang.exe"
+if (Test-Path $clangExe) {
+    & $clangExe --version
+}
 
 if ($isArm) {
     $clangCl = Join-Path $libclang "clang-cl.exe"

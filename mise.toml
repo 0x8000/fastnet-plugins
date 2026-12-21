@@ -2,13 +2,14 @@
 "github:xidl/xidl" = "0.107.0"
 "github:bbqsrc/cargo-ndk" = "4.1.2"
 just = "1.58.0"
-cmake = "3.31.6"
+cmake = "4.2.3"
 ninja = "1.12.1"
 java = "21.0.13+9.0.LTS"
 android-sdk = "23.0"
 
 [tasks."android:sdk"]
 description = "Install Android SDK, NDK, and Rust target required for Android plugin builds"
+shell = "bash -c"
 run = '''
 set -euo pipefail
 

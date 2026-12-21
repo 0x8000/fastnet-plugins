@@ -193,7 +193,8 @@ pub(super) fn recv_fds(sock: RawFd, buf: &mut [u8]) -> io::Result<(usize, Vec<Ow
     let mut raw_received = Vec::new();
     let msg_flags = unsafe {
         let control_start = (*msg_ptr).msg_control as usize;
-        let control_end = control_start.saturating_add((*msg_ptr).msg_controllen as usize);
+        let control_end = control_start
+            .saturating_add(usize::try_from((*msg_ptr).msg_controllen).unwrap_or(usize::MAX));
         let mut cmsg = libc::CMSG_FIRSTHDR(msg_ptr);
         while !cmsg.is_null() {
             let cmsg_addr = cmsg as usize;
