@@ -8,9 +8,9 @@ use zip::ZipArchive;
 
 use super::archive_guard::{MAX_ARCHIVE_ENTRIES, MAX_TOTAL_ARCHIVE_BYTES, ZipArchiveGuard};
 use super::{
-    BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE, BUNDLE_SIGNATURE_FILE,
-    HelpMarkdownValidator, InspectedPluginBundle, MAX_BUNDLE_HELP_BYTES, PluginBundleManifest,
-    PluginSignerKey, SvgIconValidator,
+    BUNDLE_FILE_EXTENSION, BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE,
+    BUNDLE_SIGNATURE_FILE, HelpMarkdownValidator, InspectedPluginBundle, MAX_BUNDLE_HELP_BYTES,
+    PluginBundleManifest, PluginSignerKey, SvgIconValidator,
 };
 use crate::utils::{current_platform_key, open_regular_file_nofollow, sha256_hex_bytes};
 
@@ -20,22 +20,41 @@ pub(crate) const MAX_ICON_BYTES: u64 = 256 * 1024;
 pub(crate) const MAX_HELP_BYTES: u64 = MAX_BUNDLE_HELP_BYTES as u64;
 pub(crate) const MAX_BINARY_BYTES: u64 = 128 * 1024 * 1024;
 
-/// Verifies fixed-layout signed plugin `.zip` bundles in memory without extracting files.
+/// Verifies fixed-layout signed `.fnplugin` connector bundles in memory without extracting files.
 pub struct PluginBundleReader;
 
 impl PluginBundleReader {
-    /// Inspects and cryptographically verifies `zip_path` for the current host `<os>-<arch>`.
-    pub fn inspect_zip_path(zip_path: &Path) -> anyhow::Result<InspectedPluginBundle> {
-        Self::inspect_zip_for_platform(zip_path, &current_platform_key())
+    /// Returns `true` when `path` carries the canonical `.fnplugin` extension (ASCII case-insensitive).
+    pub fn has_bundle_extension(path: &Path) -> bool {
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(BUNDLE_FILE_EXTENSION))
     }
 
-    /// Inspects and cryptographically verifies `zip_path` targeting `platform_key`.
-    pub fn inspect_zip_for_platform(
-        zip_path: &Path,
+    /// Ensures `path` carries the canonical `.fnplugin` extension before reading or writing a bundle.
+    pub fn validate_bundle_path(path: &Path) -> anyhow::Result<()> {
+        if !Self::has_bundle_extension(path) {
+            anyhow::bail!(
+                "plugin bundle path {} must have a .{BUNDLE_FILE_EXTENSION} extension",
+                path.display()
+            );
+        }
+        Ok(())
+    }
+
+    /// Inspects and cryptographically verifies `bundle_path` for the current host `<os>-<arch>`.
+    pub fn inspect_bundle_path(bundle_path: &Path) -> anyhow::Result<InspectedPluginBundle> {
+        Self::inspect_bundle_for_platform(bundle_path, &current_platform_key())
+    }
+
+    /// Inspects and cryptographically verifies `bundle_path` targeting `platform_key`.
+    pub fn inspect_bundle_for_platform(
+        bundle_path: &Path,
         platform_key: &str,
     ) -> anyhow::Result<InspectedPluginBundle> {
-        let file = open_regular_file_nofollow(zip_path)
-            .with_context(|| format!("open plugin bundle {}", zip_path.display()))?;
+        Self::validate_bundle_path(bundle_path)?;
+        let file = open_regular_file_nofollow(bundle_path)
+            .with_context(|| format!("open plugin bundle {}", bundle_path.display()))?;
         let mut archive = Self::open_archive(file)?;
         Self::inspect_archive(&mut archive, platform_key)
     }

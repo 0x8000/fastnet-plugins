@@ -40,13 +40,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target x86_64-unknown-linux-gnu
-      - name: Package plugin zip
+      - name: Package plugin bundle
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
         run: |
           bash scripts/package_desktop_bundle.sh \
             target/x86_64-unknown-linux-gnu/release/fastnet-plugin-clash \
-            dist/fastnet-plugin-clash-linux-x86_64.zip \
+            dist/fastnet-plugin-clash-linux-x86_64.fnplugin \
             linux-x86_64 \
             fastnet-plugin-clash
       - name: Wipe signing key
@@ -54,7 +54,7 @@ jobs:
         run: bash scripts/wipe_signing_material.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/fastnet-plugin-clash-linux-x86_64.zip
+          path: dist/fastnet-plugin-clash-linux-x86_64.fnplugin
           archive: false
           if-no-files-found: error
 
@@ -80,13 +80,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target aarch64-unknown-linux-gnu
-      - name: Package plugin zip
+      - name: Package plugin bundle
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
         run: |
           bash scripts/package_desktop_bundle.sh \
             target/aarch64-unknown-linux-gnu/release/fastnet-plugin-clash \
-            dist/fastnet-plugin-clash-linux-aarch64.zip \
+            dist/fastnet-plugin-clash-linux-aarch64.fnplugin \
             linux-aarch64 \
             fastnet-plugin-clash
       - name: Wipe signing key
@@ -94,7 +94,7 @@ jobs:
         run: bash scripts/wipe_signing_material.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/fastnet-plugin-clash-linux-aarch64.zip
+          path: dist/fastnet-plugin-clash-linux-aarch64.fnplugin
           archive: false
           if-no-files-found: error
 
@@ -116,13 +116,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target aarch64-apple-darwin
-      - name: Package plugin zip
+      - name: Package plugin bundle
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
         run: |
           bash scripts/package_desktop_bundle.sh \
             target/aarch64-apple-darwin/release/fastnet-plugin-clash \
-            dist/fastnet-plugin-clash-macos-aarch64.zip \
+            dist/fastnet-plugin-clash-macos-aarch64.fnplugin \
             macos-aarch64 \
             fastnet-plugin-clash
       - name: Wipe signing key
@@ -130,7 +130,7 @@ jobs:
         run: bash scripts/wipe_signing_material.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/fastnet-plugin-clash-macos-aarch64.zip
+          path: dist/fastnet-plugin-clash-macos-aarch64.fnplugin
           archive: false
           if-no-files-found: error
 
@@ -157,14 +157,14 @@ jobs:
           ./scripts/setup_windows_build_env.ps1 -RequireNasm
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target x86_64-pc-windows-msvc
-      - name: Package plugin zip
+      - name: Package plugin bundle
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
         shell: bash
         run: |
           bash scripts/package_desktop_bundle.sh \
             target/x86_64-pc-windows-msvc/release/fastnet-plugin-clash.exe \
-            dist/fastnet-plugin-clash-windows-x86_64.zip \
+            dist/fastnet-plugin-clash-windows-x86_64.fnplugin \
             windows-x86_64 \
             fastnet-plugin-clash.exe
       - name: Wipe signing key
@@ -173,7 +173,7 @@ jobs:
         run: bash scripts/wipe_signing_material.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/fastnet-plugin-clash-windows-x86_64.zip
+          path: dist/fastnet-plugin-clash-windows-x86_64.fnplugin
           archive: false
           if-no-files-found: error
 
@@ -200,14 +200,14 @@ jobs:
           ./scripts/setup_windows_build_env.ps1
       - name: Build release binary
         run: cargo build --release -p fastnet-plugin-clash --target aarch64-pc-windows-msvc
-      - name: Package plugin zip
+      - name: Package plugin bundle
         env:
           FASTNET_PLUGIN_SIGNING_KEY: ${{ secrets.FASTNET_PLUGIN_SIGNING_KEY }}
         shell: bash
         run: |
           bash scripts/package_desktop_bundle.sh \
             target/aarch64-pc-windows-msvc/release/fastnet-plugin-clash.exe \
-            dist/fastnet-plugin-clash-windows-aarch64.zip \
+            dist/fastnet-plugin-clash-windows-aarch64.fnplugin \
             windows-aarch64 \
             fastnet-plugin-clash.exe
       - name: Wipe signing key
@@ -216,7 +216,7 @@ jobs:
         run: bash scripts/wipe_signing_material.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/fastnet-plugin-clash-windows-aarch64.zip
+          path: dist/fastnet-plugin-clash-windows-aarch64.fnplugin
           archive: false
           if-no-files-found: error
 

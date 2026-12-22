@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use super::{PluginBundleManifest, PluginPublisher};
 
 /// Input specification consumed by [`super::PluginBundlePackager`] to build a signed
-/// fixed-layout `.zip` bundle.
+/// fixed-layout `.fnplugin` bundle.
 #[derive(Debug, Clone)]
 pub struct PluginBundlePackInput {
     /// Base plugin metadata (`plugin_id`, `display_name`, `version`, `permissions`, `auth`, `network`).

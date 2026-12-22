@@ -32,13 +32,13 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", android_manifest_path.display());
         return Ok(());
     }
-    if let Some(ref out_zip) = args.pack_zip {
+    if let Some(out_bundle) = args.validated_pack_bundle()? {
+        let publisher = args.parsed_publisher()?;
+        let platform_binaries = args.resolved_pack_binaries()?;
         let default_key_path = default_plugin_state_dir("clash").join("clash-signer.key");
         let key_path = args.signing_key.as_deref().unwrap_or(&default_key_path);
         let signer_key = PluginSignerKey::load_or_generate(key_path)?;
-        let publisher = args.parsed_publisher()?;
-        let platform_binaries = args.resolved_pack_binaries()?;
-        let inspected = PluginBundlePackager::pack_signed_zip(
+        let inspected = PluginBundlePackager::pack_signed_bundle(
             PluginBundlePackInput {
                 manifest: ClashPluginManifest::bundle_manifest(),
                 platform_binaries,
@@ -47,11 +47,11 @@ async fn main() -> anyhow::Result<()> {
                 publisher,
             },
             &signer_key,
-            out_zip,
+            out_bundle,
         )?;
         println!(
             "{} ({}, sha256={})",
-            out_zip.display(),
+            out_bundle.display(),
             inspected.signer_fingerprint,
             inspected.binary_sha256
         );

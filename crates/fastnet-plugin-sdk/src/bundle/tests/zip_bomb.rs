@@ -84,9 +84,9 @@ fn open_archive_rejects_oversized_archive_and_eocd_central_directory_bombs() {
 #[test]
 fn reader_stops_high_ratio_deflate_zip_bomb_within_entry_limit() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let bomb_zip = temp.path().join("deflate-bomb.zip");
+    let bomb_bundle = temp.path().join("deflate-bomb.fnplugin");
     {
-        let mut dst = zip::ZipWriter::new(File::create(&bomb_zip).expect("create"));
+        let mut dst = zip::ZipWriter::new(File::create(&bomb_bundle).expect("create"));
         let opts = SimpleFileOptions::default()
             .compression_method(CompressionMethod::Deflated)
             .compression_level(Some(9));
@@ -97,13 +97,16 @@ fn reader_stops_high_ratio_deflate_zip_bomb_within_entry_limit() {
         }
         dst.finish().expect("finish");
     }
-    let compressed_len = std::fs::metadata(&bomb_zip).expect("stat").len();
+    let compressed_len = std::fs::metadata(&bomb_bundle).expect("stat").len();
     assert!(
         compressed_len < 32 * 1024,
         "10 MiB of zeroes should compress to a tiny zip bomb (got {compressed_len} bytes)"
     );
 
-    let err = PluginBundleReader::inspect_zip_path(&bomb_zip)
+    let err = PluginBundleReader::inspect_bundle_path(&bomb_bundle)
         .expect_err("high-ratio deflate zip bomb must be rejected");
-    assert!(err.to_string().contains("exceeds"), "{err}");
+    assert!(
+        err.to_string().contains(BUNDLE_MANIFEST_FILE) && err.to_string().contains("exceeds"),
+        "{err}"
+    );
 }

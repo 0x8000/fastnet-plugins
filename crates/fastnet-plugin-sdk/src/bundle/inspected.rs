@@ -1,6 +1,6 @@
 use super::{PluginBundleEntrypoint, PluginBundleManifest, PluginBundleSigner};
 
-/// Cryptographically verified metadata extracted in-memory from a `.zip` plugin bundle
+/// Cryptographically verified metadata extracted in-memory from a `.fnplugin` bundle
 /// prior to user installation approval.
 #[derive(Debug, Clone)]
 pub struct InspectedPluginBundle {

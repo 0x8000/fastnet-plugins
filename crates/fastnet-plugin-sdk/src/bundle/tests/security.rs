@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{Cursor, Write};
+use std::io::Write;
 
 use zip::write::SimpleFileOptions;
 
+use super::super::archive_guard::MAX_ARCHIVE_ENTRIES;
+use super::super::reader::MAX_MANIFEST_BYTES;
 use super::{sample_manifest, write_fake_binary};
 use crate::bundle::{
     BUNDLE_MANIFEST_FILE, PluginBundlePackInput, PluginBundlePackager, PluginBundleReader,
-    PluginSignerKey, SvgIconValidator,
+    PluginSignerKey,
 };
 use crate::utils::current_platform_key;
 
@@ -15,61 +17,74 @@ use crate::utils::current_platform_key;
 fn reader_rejects_zip_slip_symlinks_duplicates_and_oversized_entries() {
     let temp = tempfile::tempdir().expect("tempdir");
 
-    for bad_name in ["../escape.sh", "/etc/passwd", "bin\\evil", "bin/./evil"] {
-        let zip_path = temp.path().join("traversal.zip");
-        let mut dst = zip::ZipWriter::new(File::create(&zip_path).expect("create"));
+    for (bad_name, expected_err) in [
+        ("../escape.sh", "unsafe path traversal"),
+        ("bin/./evil", "unsafe path traversal"),
+        ("bin/../evil", "unsafe path traversal"),
+        ("bin//evil", "unsafe path traversal"),
+        ("/etc/passwd", "invalid archive entry path"),
+        ("bin\\evil", "invalid archive entry path"),
+    ] {
+        let bundle_path = temp.path().join("traversal.fnplugin");
+        let mut dst = zip::ZipWriter::new(File::create(&bundle_path).expect("create"));
         dst.start_file(bad_name, SimpleFileOptions::default())
             .expect("start");
         dst.write_all(b"x").expect("write");
         dst.finish().expect("finish");
-        let err = PluginBundleReader::inspect_zip_path(&zip_path).expect_err(bad_name);
+        let err = PluginBundleReader::inspect_bundle_path(&bundle_path).expect_err(bad_name);
         assert!(
-            err.to_string().contains("invalid archive entry path")
-                || err.to_string().contains("unsafe path traversal"),
-            "{bad_name}: {err}"
+            err.to_string().contains(expected_err),
+            "{bad_name}: expected {expected_err:?}, got {err}"
         );
     }
 
-    let sym_zip = temp.path().join("symlink.zip");
+    let sym_bundle = temp.path().join("symlink.fnplugin");
     {
-        let mut dst = zip::ZipWriter::new(File::create(&sym_zip).expect("create"));
+        let mut dst = zip::ZipWriter::new(File::create(&sym_bundle).expect("create"));
         dst.add_symlink("link.sh", "/etc/passwd", SimpleFileOptions::default())
             .expect("symlink");
         dst.finish().expect("finish");
     }
-    let sym_err = PluginBundleReader::inspect_zip_path(&sym_zip).expect_err("symlink must fail");
+    let sym_err =
+        PluginBundleReader::inspect_bundle_path(&sym_bundle).expect_err("symlink must fail");
     assert!(
         sym_err.to_string().contains("forbidden symlink"),
         "{sym_err}"
     );
 
-    let many_zip = temp.path().join("too-many.zip");
+    let many_bundle = temp.path().join("too-many.fnplugin");
     {
-        let mut dst = zip::ZipWriter::new(File::create(&many_zip).expect("create"));
-        for idx in 0..70 {
+        let mut dst = zip::ZipWriter::new(File::create(&many_bundle).expect("create"));
+        for idx in 0..=MAX_ARCHIVE_ENTRIES {
             dst.start_file(format!("file-{idx}.txt"), SimpleFileOptions::default())
                 .expect("start");
             dst.write_all(b"x").expect("write");
         }
         dst.finish().expect("finish");
     }
-    let many_err =
-        PluginBundleReader::inspect_zip_path(&many_zip).expect_err("excess entries must fail");
+    let many_err = PluginBundleReader::inspect_bundle_path(&many_bundle)
+        .expect_err("excess entries must fail");
     assert!(
         many_err.to_string().contains("archive entries"),
         "{many_err}"
     );
 
-    let big_zip = temp.path().join("big.zip");
+    let big_bundle = temp.path().join("big.fnplugin");
     {
-        let mut dst = zip::ZipWriter::new(File::create(&big_zip).expect("create"));
+        let mut dst = zip::ZipWriter::new(File::create(&big_bundle).expect("create"));
         dst.start_file(BUNDLE_MANIFEST_FILE, SimpleFileOptions::default())
             .expect("start");
-        dst.write_all(&vec![b' '; 130 * 1024]).expect("write");
+        dst.write_all(&vec![b' '; MAX_MANIFEST_BYTES as usize + 1])
+            .expect("write");
         dst.finish().expect("finish");
     }
-    let big_err = PluginBundleReader::inspect_zip_path(&big_zip).expect_err("oversized must fail");
-    assert!(big_err.to_string().contains("exceeds"), "{big_err}");
+    let big_err =
+        PluginBundleReader::inspect_bundle_path(&big_bundle).expect_err("oversized must fail");
+    assert!(
+        big_err.to_string().contains(BUNDLE_MANIFEST_FILE)
+            && big_err.to_string().contains("exceeds"),
+        "{big_err}"
+    );
 
     let dup_buf = {
         let mut buf = Vec::new();
@@ -124,63 +139,11 @@ fn reader_rejects_zip_slip_symlinks_duplicates_and_oversized_entries() {
         write_u16(&mut buf, 0);
         buf
     };
-    let dup_zip = temp.path().join("duplicate.zip");
-    std::fs::write(&dup_zip, dup_buf).expect("write duplicate zip");
-    let dup_err = PluginBundleReader::inspect_zip_path(&dup_zip)
+    let dup_bundle = temp.path().join("duplicate.fnplugin");
+    std::fs::write(&dup_bundle, dup_buf).expect("write duplicate bundle");
+    let dup_err = PluginBundleReader::inspect_bundle_path(&dup_bundle)
         .expect_err("duplicate archive entries must fail");
     assert!(dup_err.to_string().contains("duplicate entry"), "{dup_err}");
-}
-
-#[test]
-fn manifest_validates_semver_and_svg_validator_blocks_xss_and_ssrf() {
-    let mut bad_ver = sample_manifest();
-    bad_ver.version = "not-a-semver".to_string();
-    assert!(
-        bad_ver
-            .validate_common()
-            .expect_err("invalid semver must fail")
-            .to_string()
-            .contains("semver")
-    );
-
-    let mut padded_ver = sample_manifest();
-    padded_ver.version = " 1.0.0 ".to_string();
-    assert!(padded_ver.validate_common().is_err());
-
-    let mut prerelease = sample_manifest();
-    prerelease.version = "1.2.3-rc.1+build.4".to_string();
-    prerelease
-        .validate_common()
-        .expect("valid semver prerelease must pass");
-
-    // Safe SVG icons with standard W3C namespace URIs pass validation.
-    for safe_svg in [
-        b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\"/></svg>".as_slice(),
-        b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><circle r=\"5\"/></svg>".as_slice(),
-        b"<svg/>".as_slice(),
-    ] {
-        SvgIconValidator::validate(safe_svg).expect("safe SVG must pass");
-    }
-
-    // Active XSS / SSRF / XXE payloads are rejected.
-    for evil_svg in [
-        b"<svg><script>alert(1)</script></svg>".as_slice(),
-        b"<svg onload=\"alert(1)\"/>".as_slice(),
-        b"<svg><a href=\"javascript:alert(1)\"/></svg>".as_slice(),
-        b"<svg><foreignObject><body>hi</body></foreignObject></svg>".as_slice(),
-        b"<svg><image href=\"https://evil.example/pixel.png\"/></svg>".as_slice(),
-        b"<svg><image xlink:href=\"http://169.254.169.254/latest\"/></svg>".as_slice(),
-        b"<svg><style>@import url('https://evil.example/x.css');</style></svg>".as_slice(),
-        b"<svg><a href=\"&#106;avascript:alert(1)\"/></svg>".as_slice(),
-        b"<!DOCTYPE svg [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><svg>&xxe;</svg>".as_slice(),
-        b"not an svg at all".as_slice(),
-    ] {
-        assert!(
-            SvgIconValidator::validate(evil_svg).is_err(),
-            "malicious SVG must be rejected: {}",
-            String::from_utf8_lossy(evil_svg)
-        );
-    }
 }
 
 #[test]
@@ -267,13 +230,15 @@ fn reader_detects_partial_overlapping_zip_entry_byte_ranges() {
     write_u32(&mut buf, cd_start);
     write_u16(&mut buf, 0);
 
-    let mut archive = zip::ZipArchive::new(Cursor::new(buf)).expect("parse crafted zip");
-    let err = match PluginBundleReader::inspect_archive(&mut archive, &current_platform_key()) {
-        Ok(_) => panic!("overlapping byte range entries must fail"),
-        Err(error) => error,
-    };
+    let temp = tempfile::tempdir().expect("tempdir");
+    let overlap_bundle = temp.path().join("overlap.fnplugin");
+    std::fs::write(&overlap_bundle, buf).expect("write crafted overlapping bundle");
+    let err = PluginBundleReader::inspect_bundle_path(&overlap_bundle)
+        .expect_err("overlapping byte range entries must fail");
     assert!(
-        err.to_string().contains("overlapping archive entries"),
+        err.to_string().contains("overlapping archive entries")
+            && err.to_string().contains("a.txt")
+            && err.to_string().contains("b.txt"),
         "{err}"
     );
 }
@@ -326,7 +291,7 @@ fn reader_packager_and_signer_key_reject_symlinks_and_insecure_key_permissions()
     );
     std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600)).expect("chmod 600");
 
-    // Symlinked .zip bundle must be refused by PluginBundleReader, and symlinked binary
+    // Symlinked .fnplugin bundle must be refused by PluginBundleReader, and symlinked binary
     // inputs must be refused by PluginBundlePackager.
     let real_bin = write_fake_binary(temp.path(), b"#!/bin/sh\nexit 0\n");
     let link_bin = temp.path().join("link-bin");
@@ -335,7 +300,7 @@ fn reader_packager_and_signer_key_reject_symlinks_and_insecure_key_permissions()
     link_bins.insert(current_platform_key(), link_bin);
     let link_bin_err = format!(
         "{:#}",
-        PluginBundlePackager::pack_signed_zip(
+        PluginBundlePackager::pack_signed_bundle(
             PluginBundlePackInput {
                 manifest: sample_manifest(),
                 platform_binaries: link_bins,
@@ -344,7 +309,7 @@ fn reader_packager_and_signer_key_reject_symlinks_and_insecure_key_permissions()
                 publisher: None,
             },
             &key,
-            &temp.path().join("from-link.zip"),
+            &temp.path().join("from-link.fnplugin"),
         )
         .expect_err("packager must reject symlinked binary input")
     );
@@ -355,8 +320,8 @@ fn reader_packager_and_signer_key_reject_symlinks_and_insecure_key_permissions()
 
     let mut bins = BTreeMap::new();
     bins.insert(current_platform_key(), real_bin);
-    let real_zip = temp.path().join("real.zip");
-    PluginBundlePackager::pack_signed_zip(
+    let real_bundle = temp.path().join("real.fnplugin");
+    PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: bins,
@@ -365,15 +330,15 @@ fn reader_packager_and_signer_key_reject_symlinks_and_insecure_key_permissions()
             publisher: None,
         },
         &key,
-        &real_zip,
+        &real_bundle,
     )
-    .expect("pack zip");
-    let link_zip = temp.path().join("link.zip");
-    std::os::unix::fs::symlink(&real_zip, &link_zip).expect("symlink zip");
+    .expect("pack bundle");
+    let link_bundle = temp.path().join("link.fnplugin");
+    std::os::unix::fs::symlink(&real_bundle, &link_bundle).expect("symlink bundle");
     let read_link_err = format!(
         "{:#}",
-        PluginBundleReader::inspect_zip_path(&link_zip)
-            .expect_err("reader must reject symlinked zip")
+        PluginBundleReader::inspect_bundle_path(&link_bundle)
+            .expect_err("reader must reject symlinked bundle")
     );
     assert!(
         read_link_err.contains("symlink") && read_link_err.contains("non-regular"),

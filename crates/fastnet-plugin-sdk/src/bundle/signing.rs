@@ -13,7 +13,7 @@ use crate::utils::{open_regular_file_nofollow, sha256_hex_bytes};
 const ED25519_SIGNATURE_LEN: usize = 64;
 const MAX_SIGNER_KEY_BYTES: u64 = 4 * 1024;
 
-/// Ed25519 signing keypair used to sign `manifest.json` inside a plugin `.zip` bundle.
+/// Ed25519 signing keypair used to sign `manifest.json` inside a `.fnplugin` bundle.
 pub struct PluginSignerKey {
     keypair: Ed25519KeyPair,
     pkcs8_der: Vec<u8>,

@@ -1,7 +1,9 @@
+mod extension;
 mod help;
 mod manifest;
 mod publisher;
 mod security;
+mod svg;
 mod zip_bomb;
 
 use std::collections::BTreeMap;
@@ -72,7 +74,7 @@ pub(super) fn write_fake_binary(dir: &Path, contents: &[u8]) -> std::path::PathB
 }
 
 #[test]
-fn pack_and_inspect_signed_zip_roundtrip() {
+fn pack_and_inspect_signed_bundle_roundtrip() {
     let temp = tempfile::tempdir().expect("tempdir");
     let key_path = temp.path().join("signer.key");
     let signer_key = PluginSignerKey::load_or_generate(&key_path).expect("generate key");
@@ -86,8 +88,8 @@ fn pack_and_inspect_signed_zip_roundtrip() {
     let mut binaries = BTreeMap::new();
     binaries.insert(platform.clone(), bin);
 
-    let zip_path = temp.path().join("clash-plugin.zip");
-    let packed = PluginBundlePackager::pack_signed_zip(
+    let bundle_path = temp.path().join("clash-plugin.fnplugin");
+    let packed = PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: binaries,
@@ -96,16 +98,30 @@ fn pack_and_inspect_signed_zip_roundtrip() {
             publisher: None,
         },
         &signer_key,
-        &zip_path,
+        &bundle_path,
     )
-    .expect("pack signed zip");
+    .expect("pack signed bundle");
 
-    let inspected = PluginBundleReader::inspect_zip_path(&zip_path).expect("inspect signed zip");
+    let inspected =
+        PluginBundleReader::inspect_bundle_path(&bundle_path).expect("inspect signed bundle");
+    let expected_suffix = if platform.starts_with("windows-") {
+        ".exe"
+    } else {
+        ""
+    };
+    let expected_bin_sha = sha256_hex_bytes(bin_bytes);
     assert_eq!(inspected.manifest.plugin_id, "clash");
+    assert_eq!(inspected.signer, signer_key.to_bundle_signer(None));
     assert_eq!(inspected.signer, packed.signer);
     assert_eq!(inspected.signer.publisher, None);
     assert_eq!(inspected.signer_fingerprint, signer_key.fingerprint());
-    assert_eq!(inspected.entrypoint.sha256, sha256_hex_bytes(bin_bytes));
+    assert_eq!(inspected.platform_key, platform);
+    assert_eq!(
+        inspected.entrypoint.path,
+        format!("bin/{platform}/fastnet-plugin-clash{expected_suffix}")
+    );
+    assert_eq!(inspected.entrypoint.sha256, expected_bin_sha);
+    assert_eq!(inspected.binary_sha256, expected_bin_sha);
     assert_eq!(
         inspected.manifest.icon_sha256.as_deref(),
         Some(sha256_hex_bytes(icon_bytes).as_str())
@@ -125,8 +141,12 @@ fn pack_and_inspect_signed_zip_roundtrip() {
         Some(inspected.manifest.permissions.as_slice())
     );
     assert_eq!(
-        runtime_manifest.features.as_ref().map(|items| items.len()),
-        Some(1)
+        runtime_manifest.features,
+        Some(vec![ConnectorFeatureSpec {
+            id: "rule_mode".to_string(),
+            display_name: "Rule Mode".to_string(),
+            fail_closed_exit: false,
+        }])
     );
     assert!(runtime_manifest.exit_filters.is_none());
 }
@@ -140,8 +160,8 @@ fn reader_rejects_tampered_manifest_unlisted_files_and_wrong_binary_hash() {
 
     let mut binaries = BTreeMap::new();
     binaries.insert(platform.clone(), bin);
-    let valid_zip = temp.path().join("valid.zip");
-    let inspected = PluginBundlePackager::pack_signed_zip(
+    let valid_bundle = temp.path().join("valid.fnplugin");
+    let inspected = PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: binaries,
@@ -150,14 +170,14 @@ fn reader_rejects_tampered_manifest_unlisted_files_and_wrong_binary_hash() {
             publisher: None,
         },
         &key,
-        &valid_zip,
+        &valid_bundle,
     )
-    .expect("pack valid zip");
+    .expect("pack valid bundle");
 
-    let extra_zip = temp.path().join("extra.zip");
+    let extra_bundle = temp.path().join("extra.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&valid_zip).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&extra_zip).expect("create"));
+        let mut src = zip::ZipArchive::new(File::open(&valid_bundle).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&extra_bundle).expect("create"));
         for i in 0..src.len() {
             let entry = src.by_index(i).expect("entry");
             dst.raw_copy_file(entry).expect("copy");
@@ -170,14 +190,17 @@ fn reader_rejects_tampered_manifest_unlisted_files_and_wrong_binary_hash() {
         dst.write_all(b"malicious").expect("write sneaky");
         dst.finish().expect("finish");
     }
-    let err = PluginBundleReader::inspect_zip_path(&extra_zip)
+    let err = PluginBundleReader::inspect_bundle_path(&extra_bundle)
         .expect_err("unlisted file must fail verification");
-    assert!(err.to_string().contains("unlisted extra file"), "{err}");
+    assert!(
+        err.to_string().contains("unlisted extra file") && err.to_string().contains("sneaky.sh"),
+        "{err}"
+    );
 
-    let bad_bin_zip = temp.path().join("bad-bin.zip");
+    let bad_bin_bundle = temp.path().join("bad-bin.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&valid_zip).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&bad_bin_zip).expect("create"));
+        let mut src = zip::ZipArchive::new(File::open(&valid_bundle).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&bad_bin_bundle).expect("create"));
         for name in [BUNDLE_MANIFEST_FILE, BUNDLE_SIGNATURE_FILE] {
             let entry = src.by_name(name).expect("meta entry");
             dst.raw_copy_file(entry).expect("copy meta");
@@ -191,14 +214,18 @@ fn reader_rejects_tampered_manifest_unlisted_files_and_wrong_binary_hash() {
             .expect("write corrupted bin");
         dst.finish().expect("finish");
     }
-    let err = PluginBundleReader::inspect_zip_path(&bad_bin_zip)
+    let err = PluginBundleReader::inspect_bundle_path(&bad_bin_bundle)
         .expect_err("corrupted binary must fail SHA-256");
-    assert!(err.to_string().contains("SHA-256 mismatch"), "{err}");
+    assert!(
+        err.to_string().contains("SHA-256 mismatch")
+            && err.to_string().contains(inspected.entrypoint.path.as_str()),
+        "{err}"
+    );
 
-    let bad_sig_zip = temp.path().join("bad-sig.zip");
+    let bad_sig_bundle = temp.path().join("bad-sig.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&valid_zip).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&bad_sig_zip).expect("create"));
+        let mut src = zip::ZipArchive::new(File::open(&valid_bundle).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&bad_sig_bundle).expect("create"));
         let mut tampered_manifest = inspected.manifest.clone();
         tampered_manifest
             .permissions
@@ -216,7 +243,7 @@ fn reader_rejects_tampered_manifest_unlisted_files_and_wrong_binary_hash() {
         }
         dst.finish().expect("finish");
     }
-    let err = PluginBundleReader::inspect_zip_path(&bad_sig_zip)
+    let err = PluginBundleReader::inspect_bundle_path(&bad_sig_bundle)
         .expect_err("tampered manifest must fail Ed25519 signature");
     assert!(
         err.to_string()

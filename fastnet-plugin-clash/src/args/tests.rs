@@ -98,13 +98,35 @@ fn validates_sync_intervals_and_upstream_proxy_uri_shapes() {
         "{ttl_err}"
     );
 
-    let conflict = try_parse_clean(["fastnet-plugin-clash", "--install", "--uninstall"])
-        .expect_err("--install and --uninstall must be mutually exclusive");
-    assert_eq!(conflict.kind(), clap::error::ErrorKind::ArgumentConflict);
+    for conflicting_argv in [
+        ["fastnet-plugin-clash", "--install", "--uninstall"].as_slice(),
+        [
+            "fastnet-plugin-clash",
+            "--pack-bundle",
+            "dist/clash.fnplugin",
+            "--install",
+        ]
+        .as_slice(),
+        [
+            "fastnet-plugin-clash",
+            "--pack-bundle",
+            "dist/clash.fnplugin",
+            "--uninstall",
+        ]
+        .as_slice(),
+    ] {
+        let conflict =
+            try_parse_clean(conflicting_argv).expect_err("mutually exclusive flags must conflict");
+        assert_eq!(
+            conflict.kind(),
+            clap::error::ErrorKind::ArgumentConflict,
+            "{conflicting_argv:?}"
+        );
+    }
 }
 
 #[test]
-fn pack_zip_accepts_a_domain_or_github_repository_as_publisher() {
+fn pack_bundle_accepts_a_domain_or_github_repository_as_publisher() {
     for (raw, canonical) in [
         ("Plugins.Example.COM", "plugins.example.com"),
         (
@@ -114,8 +136,8 @@ fn pack_zip_accepts_a_domain_or_github_repository_as_publisher() {
     ] {
         let parsed = try_parse_clean([
             "fastnet-plugin-clash",
-            "--pack-zip",
-            "dist/clash.zip",
+            "--pack-bundle",
+            "dist/clash.fnplugin",
             "--publisher",
             raw,
         ])
@@ -132,14 +154,45 @@ fn pack_zip_accepts_a_domain_or_github_repository_as_publisher() {
 }
 
 #[test]
-fn pack_zip_without_a_publisher_is_self_signed() {
-    let parsed = try_parse_clean(["fastnet-plugin-clash", "--pack-zip", "dist/clash.zip"])
-        .expect("parse self-signed bundle");
+fn pack_bundle_without_a_publisher_is_self_signed_and_validates_extension() {
+    let parsed = try_parse_clean([
+        "fastnet-plugin-clash",
+        "--pack-bundle",
+        "dist/clash.fnplugin",
+    ])
+    .expect("parse self-signed bundle");
+    assert_eq!(
+        parsed
+            .validated_pack_bundle()
+            .expect("valid .fnplugin path"),
+        Some(std::path::Path::new("dist/clash.fnplugin"))
+    );
     assert_eq!(parsed.parsed_publisher().expect("self-signed"), None);
+
+    let default_bins = parsed
+        .resolved_pack_binaries()
+        .expect("default binary mapping");
+    assert_eq!(default_bins.len(), 1);
+    assert_eq!(
+        default_bins.get(&fastnet_plugin_sdk::current_platform_key()),
+        Some(&std::env::current_exe().expect("current exe"))
+    );
+
+    for rejected_path in ["dist/clash.zip", "dist/clash", "dist/.fnplugin"] {
+        let bad = try_parse_clean(["fastnet-plugin-clash", "--pack-bundle", rejected_path])
+            .expect("parse raw --pack-bundle path");
+        let err = bad
+            .validated_pack_bundle()
+            .expect_err("non-.fnplugin pack path must fail validation");
+        assert!(
+            err.to_string().contains("must have a .fnplugin extension"),
+            "{rejected_path}: {err}"
+        );
+    }
 }
 
 #[test]
-fn pack_zip_rejects_invalid_publisher_values_without_breaking_non_pack_modes() {
+fn pack_bundle_rejects_invalid_publisher_values_without_breaking_non_pack_modes() {
     let runtime_args =
         try_parse_clean(["fastnet-plugin-clash", "--publisher", "FastNet Community"])
             .expect("legacy publisher env/flag must not fail non-pack arg parsing");
@@ -150,8 +203,8 @@ fn pack_zip_rejects_invalid_publisher_values_without_breaking_non_pack_modes() {
     for invalid in ["   ", "Example Publisher", "https://example.com/keys.json"] {
         let parsed = try_parse_clean([
             "fastnet-plugin-clash",
-            "--pack-zip",
-            "dist/clash.zip",
+            "--pack-bundle",
+            "dist/clash.fnplugin",
             "--publisher",
             invalid,
         ])
@@ -164,11 +217,11 @@ fn pack_zip_rejects_invalid_publisher_values_without_breaking_non_pack_modes() {
 }
 
 #[test]
-fn parses_pack_zip_multi_platform_binary_overrides() {
+fn parses_pack_bundle_multi_platform_binary_overrides() {
     let parsed = try_parse_clean([
         "fastnet-plugin-clash",
-        "--pack-zip",
-        "dist/clash.zip",
+        "--pack-bundle",
+        "dist/clash.fnplugin",
         "--binary",
         "linux-x86_64=/tmp/dir=1/clash-linux",
         "--binary",
@@ -190,12 +243,14 @@ fn parses_pack_zip_multi_platform_binary_overrides() {
         "missing-equals",
         "=/tmp/clash",
         "linux-x86_64=",
+        "linux-x86_64=   ",
+        "Linux-x86_64=/tmp/clash",
         "../evil=/tmp/clash",
     ] {
         let bad_bin = try_parse_clean([
             "fastnet-plugin-clash",
-            "--pack-zip",
-            "dist/clash.zip",
+            "--pack-bundle",
+            "dist/clash.fnplugin",
             "--binary",
             invalid_spec,
         ])
@@ -211,8 +266,8 @@ fn parses_pack_zip_multi_platform_binary_overrides() {
 
     let dup_bin = try_parse_clean([
         "fastnet-plugin-clash",
-        "--pack-zip",
-        "dist/clash.zip",
+        "--pack-bundle",
+        "dist/clash.fnplugin",
         "--binary",
         "linux-x86_64=/a",
         "--binary",

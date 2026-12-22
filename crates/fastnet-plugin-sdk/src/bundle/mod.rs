@@ -25,6 +25,9 @@ pub use signer_info::*;
 pub use signing::*;
 pub(crate) use svg::*;
 
+/// Canonical file extension for signed desktop connector plugin bundles.
+pub const BUNDLE_FILE_EXTENSION: &str = "fnplugin";
+
 /// Current fixed-layout plugin archive format version.
 pub const SUPPORTED_BUNDLE_FORMAT_VERSION: u32 = 2;
 

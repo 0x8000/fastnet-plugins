@@ -8,26 +8,28 @@ use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
 use super::{
-    BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE, BUNDLE_SIGNATURE_FILE,
-    HelpMarkdownValidator, InspectedPluginBundle, PluginBundleEntrypoint, PluginBundleManifest,
-    PluginBundlePackInput, PluginBundleReader, PluginSignerKey, SvgIconValidator,
+    BUNDLE_FILE_EXTENSION, BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE,
+    BUNDLE_SIGNATURE_FILE, HelpMarkdownValidator, InspectedPluginBundle, PluginBundleEntrypoint,
+    PluginBundleManifest, PluginBundlePackInput, PluginBundleReader, PluginSignerKey,
+    SvgIconValidator,
 };
 use crate::utils::{
     open_regular_file_nofollow, sha256_hex_bytes, sha256_hex_file, unique_temp_suffix,
 };
 
-/// Produces deterministic signed fixed-layout `.zip` plugin archives and static Android
+/// Produces deterministic signed fixed-layout `.fnplugin` archives and static Android
 /// `assets/fastnet-plugin/manifest.json` files.
 pub struct PluginBundlePackager;
 
 impl PluginBundlePackager {
     /// Packages `input`, signs `manifest.json` with `signer_key`, writes
-    /// `out_zip` atomically, and verifies the resulting archive with [`PluginBundleReader`].
-    pub fn pack_signed_zip(
+    /// `out_bundle` atomically, and verifies the resulting archive with [`PluginBundleReader`].
+    pub fn pack_signed_bundle(
         mut input: PluginBundlePackInput,
         signer_key: &PluginSignerKey,
-        out_zip: &Path,
+        out_bundle: &Path,
     ) -> anyhow::Result<InspectedPluginBundle> {
+        PluginBundleReader::validate_bundle_path(out_bundle)?;
         if input.platform_binaries.is_empty() {
             anyhow::bail!("PluginBundlePackInput requires at least one platform binary");
         }
@@ -69,18 +71,21 @@ impl PluginBundlePackager {
         manifest_json.push(b'\n');
         let signature = format!("{}\n", signer_key.sign_manifest(&manifest_json));
 
-        if let Some(parent) = out_zip.parent()
+        if let Some(parent) = out_bundle.parent()
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("create output directory {}", parent.display()))?;
         }
-        let temp_zip = out_zip.with_extension(format!("zip.tmp.{}", unique_temp_suffix()));
-        let _ = std::fs::remove_file(&temp_zip);
+        let temp_bundle = out_bundle.with_extension(format!(
+            "{BUNDLE_FILE_EXTENSION}.tmp.{}",
+            unique_temp_suffix()
+        ));
+        let _ = std::fs::remove_file(&temp_bundle);
 
         let write_result = (|| -> anyhow::Result<()> {
-            let file = File::create(&temp_zip)
-                .with_context(|| format!("create temporary bundle {}", temp_zip.display()))?;
+            let file = File::create(&temp_bundle)
+                .with_context(|| format!("create temporary bundle {}", temp_bundle.display()))?;
             let mut zip = zip::ZipWriter::new(file);
             let meta_opts = SimpleFileOptions::default()
                 .compression_method(CompressionMethod::Deflated)
@@ -118,16 +123,20 @@ impl PluginBundlePackager {
         })();
 
         if let Err(error) = write_result {
-            let _ = std::fs::remove_file(&temp_zip);
+            let _ = std::fs::remove_file(&temp_bundle);
             return Err(error);
         }
 
         #[cfg(windows)]
-        if out_zip.exists() {
-            let _ = std::fs::remove_file(out_zip);
+        if out_bundle.exists() {
+            let _ = std::fs::remove_file(out_bundle);
         }
-        std::fs::rename(&temp_zip, out_zip)
-            .with_context(|| format!("finalize signed plugin bundle into {}", out_zip.display()))?;
+        std::fs::rename(&temp_bundle, out_bundle).with_context(|| {
+            format!(
+                "finalize signed plugin bundle into {}",
+                out_bundle.display()
+            )
+        })?;
 
         let verify_platform = input
             .platform_binaries
@@ -135,7 +144,7 @@ impl PluginBundlePackager {
             .next()
             .cloned()
             .unwrap_or_default();
-        PluginBundleReader::inspect_zip_for_platform(out_zip, &verify_platform)
+        PluginBundleReader::inspect_bundle_for_platform(out_bundle, &verify_platform)
     }
 
     /// Writes a validated Android companion APK static manifest (`assets/fastnet-plugin/manifest.json`).

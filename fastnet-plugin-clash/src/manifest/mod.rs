@@ -20,7 +20,7 @@ const CLASH_DESCRIPTION: &str =
 pub struct ClashPluginManifest;
 
 impl ClashPluginManifest {
-    /// Returns the canonical bundle manifest shared across signed `.zip` archives
+    /// Returns the canonical bundle manifest shared across signed `.fnplugin` archives
     /// and Android companion APK static discovery (`assets/fastnet-plugin/manifest.json`).
     pub fn bundle_manifest() -> PluginBundleManifest {
         PluginBundleManifest {

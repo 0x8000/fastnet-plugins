@@ -26,7 +26,7 @@ Once imported, open **VPN -> Exit Node** and expand **Clash**:
 
 ## Security and Permissions
 
-Clash runs as an external signed plugin bundle (desktop `.zip`) or companion APK
+Clash runs as an external signed plugin bundle (desktop `.fnplugin`) or companion APK
 (Android).
 
 - Review the publisher fingerprint and requested permissions before selecting

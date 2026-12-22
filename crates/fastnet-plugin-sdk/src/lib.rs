@@ -16,11 +16,11 @@ pub mod utils;
 
 pub use args::{CommonPluginArgs, ConnectorFeatureEnv, FASTNET_PLUGIN_FEATURES_ENV};
 pub use bundle::{
-    BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE, BUNDLE_SIGNATURE_FILE,
-    HelpMarkdownValidator, InspectedPluginBundle, MAX_BUNDLE_HELP_BYTES, PluginBundleEntrypoint,
-    PluginBundleManifest, PluginBundlePackInput, PluginBundlePackager, PluginBundleReader,
-    PluginBundleSigner, PluginPublisher, PluginSignerKey, SUPPORTED_BUNDLE_FORMAT_VERSION,
-    SUPPORTED_PLUGIN_API_VERSION,
+    BUNDLE_FILE_EXTENSION, BUNDLE_HELP_FILE, BUNDLE_ICON_FILE, BUNDLE_MANIFEST_FILE,
+    BUNDLE_SIGNATURE_FILE, HelpMarkdownValidator, InspectedPluginBundle, MAX_BUNDLE_HELP_BYTES,
+    PluginBundleEntrypoint, PluginBundleManifest, PluginBundlePackInput, PluginBundlePackager,
+    PluginBundleReader, PluginBundleSigner, PluginPublisher, PluginSignerKey,
+    SUPPORTED_BUNDLE_FORMAT_VERSION, SUPPORTED_PLUGIN_API_VERSION,
 };
 pub use concurrency::{AsyncClose, TaskScope, shutdown_signal};
 pub use control::{

@@ -54,8 +54,8 @@ fn pack_read_and_verify_help_markdown_file() {
 
     let markdown = "# Clash Connector\n\nImport a subscription URL or YAML file.\n";
     let expected_sha = sha256_hex_bytes(markdown.as_bytes());
-    let zip_path = temp.path().join("clash-with-help.zip");
-    let inspected = PluginBundlePackager::pack_signed_zip(
+    let bundle_path = temp.path().join("clash-with-help.fnplugin");
+    let inspected = PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: bins,
@@ -64,7 +64,7 @@ fn pack_read_and_verify_help_markdown_file() {
             publisher: None,
         },
         &key,
-        &zip_path,
+        &bundle_path,
     )
     .expect("pack bundle with help.md");
     assert_eq!(
@@ -130,8 +130,8 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
         platform,
         write_fake_binary(temp.path(), b"#!/bin/sh\necho ok\n"),
     );
-    let zip_with_help = temp.path().join("with-help.zip");
-    let inspected = PluginBundlePackager::pack_signed_zip(
+    let bundle_with_help = temp.path().join("with-help.fnplugin");
+    let inspected = PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: bins.clone(),
@@ -140,14 +140,15 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
             publisher: None,
         },
         &key,
-        &zip_with_help,
+        &bundle_with_help,
     )
     .expect("pack with help");
 
-    let tampered_zip = temp.path().join("tampered-help.zip");
+    let tampered_bundle = temp.path().join("tampered-help.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&zip_with_help).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&tampered_zip).expect("create"));
+        let mut src =
+            zip::ZipArchive::new(File::open(&bundle_with_help).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&tampered_bundle).expect("create"));
         for name in [
             BUNDLE_MANIFEST_FILE,
             BUNDLE_SIGNATURE_FILE,
@@ -161,22 +162,23 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
             SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
         )
         .expect("start help");
-        dst.write_all(b"# Help\n\nTampered inside zip.\n")
+        dst.write_all(b"# Help\n\nTampered inside bundle.\n")
             .expect("write help");
         dst.finish().expect("finish");
     }
-    let zip_tamper_err = PluginBundleReader::inspect_zip_path(&tampered_zip)
-        .expect_err("tampered help.md in zip must fail");
+    let bundle_tamper_err = PluginBundleReader::inspect_bundle_path(&tampered_bundle)
+        .expect_err("tampered help.md in bundle must fail");
     assert!(
-        zip_tamper_err.to_string().contains("SHA-256 mismatch")
-            && zip_tamper_err.to_string().contains(BUNDLE_HELP_FILE),
-        "{zip_tamper_err}"
+        bundle_tamper_err.to_string().contains("SHA-256 mismatch")
+            && bundle_tamper_err.to_string().contains(BUNDLE_HELP_FILE),
+        "{bundle_tamper_err}"
     );
 
-    let oversized_help_zip = temp.path().join("oversized-help.zip");
+    let oversized_help_bundle = temp.path().join("oversized-help.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&zip_with_help).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&oversized_help_zip).expect("create"));
+        let mut src =
+            zip::ZipArchive::new(File::open(&bundle_with_help).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&oversized_help_bundle).expect("create"));
         for name in [
             BUNDLE_MANIFEST_FILE,
             BUNDLE_SIGNATURE_FILE,
@@ -194,18 +196,19 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
             .expect("write oversized help");
         dst.finish().expect("finish");
     }
-    let oversized_err = PluginBundleReader::inspect_zip_path(&oversized_help_zip)
-        .expect_err("oversized help.md in zip must fail");
+    let oversized_err = PluginBundleReader::inspect_bundle_path(&oversized_help_bundle)
+        .expect_err("oversized help.md in bundle must fail");
     assert!(
         oversized_err.to_string().contains("exceeds")
             && oversized_err.to_string().contains(BUNDLE_HELP_FILE),
         "{oversized_err}"
     );
 
-    let missing_help_zip = temp.path().join("missing-help.zip");
+    let missing_help_bundle = temp.path().join("missing-help.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&zip_with_help).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&missing_help_zip).expect("create"));
+        let mut src =
+            zip::ZipArchive::new(File::open(&bundle_with_help).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&missing_help_bundle).expect("create"));
         for name in [
             BUNDLE_MANIFEST_FILE,
             BUNDLE_SIGNATURE_FILE,
@@ -216,7 +219,7 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
         }
         dst.finish().expect("finish");
     }
-    let missing_err = PluginBundleReader::inspect_zip_path(&missing_help_zip)
+    let missing_err = PluginBundleReader::inspect_bundle_path(&missing_help_bundle)
         .expect_err("missing declared help.md must fail");
     assert!(
         missing_err.to_string().contains("missing declared file")
@@ -224,8 +227,8 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
         "{missing_err}"
     );
 
-    let zip_no_help = temp.path().join("no-help.zip");
-    PluginBundlePackager::pack_signed_zip(
+    let bundle_no_help = temp.path().join("no-help.fnplugin");
+    PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: bins,
@@ -234,15 +237,17 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
             publisher: None,
         },
         &key,
-        &zip_no_help,
+        &bundle_no_help,
     )
     .expect("pack without help");
-    PluginBundleReader::inspect_zip_path(&zip_no_help).expect("bundle without help must verify");
+    PluginBundleReader::inspect_bundle_path(&bundle_no_help)
+        .expect("bundle without help must verify");
 
-    let unlisted_help_zip = temp.path().join("unlisted-help.zip");
+    let unlisted_help_bundle = temp.path().join("unlisted-help.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&zip_no_help).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&unlisted_help_zip).expect("create"));
+        let mut src =
+            zip::ZipArchive::new(File::open(&bundle_no_help).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&unlisted_help_bundle).expect("create"));
         for i in 0..src.len() {
             dst.raw_copy_file(src.by_index(i).expect("entry"))
                 .expect("copy");
@@ -252,10 +257,56 @@ fn reader_rejects_corrupt_missing_unlisted_and_oversized_help() {
         dst.write_all(b"# Unlisted\n").expect("write unlisted");
         dst.finish().expect("finish");
     }
-    let unlisted_err = PluginBundleReader::inspect_zip_path(&unlisted_help_zip)
+    let unlisted_err = PluginBundleReader::inspect_bundle_path(&unlisted_help_bundle)
         .expect_err("unlisted help.md must fail");
     assert!(
-        unlisted_err.to_string().contains("unlisted extra file"),
+        unlisted_err.to_string().contains("unlisted extra file")
+            && unlisted_err.to_string().contains(BUNDLE_HELP_FILE),
         "{unlisted_err}"
+    );
+
+    // Valid SHA-256 on disk and inside a signed bundle must still enforce HelpMarkdownValidator.
+    let bad_help = b"# Help\0injected";
+    let bad_help_sha = sha256_hex_bytes(bad_help);
+    let bad_help_disk = temp.path().join("bad-help.md");
+    std::fs::write(&bad_help_disk, bad_help).expect("write bad help.md");
+    let disk_content_err = HelpMarkdownValidator::read_verified_file(&bad_help_disk, &bad_help_sha)
+        .expect_err("invalid help.md content with matching SHA-256 must fail");
+    assert!(
+        disk_content_err.to_string().contains("NUL bytes"),
+        "{disk_content_err}"
+    );
+
+    let signed_bad_help_bundle = temp.path().join("signed-bad-help.fnplugin");
+    {
+        let mut src =
+            zip::ZipArchive::new(File::open(&bundle_with_help).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&signed_bad_help_bundle).expect("create"));
+        let mut manifest = inspected.manifest.clone();
+        manifest.help_sha256 = Some(bad_help_sha);
+        let mut manifest_bytes = serde_json::to_vec_pretty(&manifest).expect("encode manifest");
+        manifest_bytes.push(b'\n');
+        let sig = format!("{}\n", key.sign_manifest(&manifest_bytes));
+        dst.start_file(BUNDLE_MANIFEST_FILE, SimpleFileOptions::default())
+            .expect("start manifest");
+        dst.write_all(&manifest_bytes).expect("write manifest");
+        dst.start_file(BUNDLE_SIGNATURE_FILE, SimpleFileOptions::default())
+            .expect("start sig");
+        dst.write_all(sig.as_bytes()).expect("write sig");
+        dst.raw_copy_file(
+            src.by_name(inspected.entrypoint.path.as_str())
+                .expect("bin"),
+        )
+        .expect("copy bin");
+        dst.start_file(BUNDLE_HELP_FILE, SimpleFileOptions::default())
+            .expect("start bad help");
+        dst.write_all(bad_help).expect("write bad help");
+        dst.finish().expect("finish");
+    }
+    let signed_bad_help_err = PluginBundleReader::inspect_bundle_path(&signed_bad_help_bundle)
+        .expect_err("signed bundle with invalid help.md content must fail");
+    assert!(
+        signed_bad_help_err.to_string().contains("NUL bytes"),
+        "{signed_bad_help_err}"
     );
 }

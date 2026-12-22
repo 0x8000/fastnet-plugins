@@ -7,7 +7,7 @@ Rust workspace for FastNet connector plugins. Plugins build, sign, and run again
 - `crates/fastnet-plugin-api` compiles `api/connector_plugin.idl` and `api/target_gateway.idl` with `xidl-build`. Enable the `client` feature for generated HTTP clients.
 - `crates/fastnet-plugin-sdk` is the plugin-side SDK:
   - `args`, `process`, `concurrency` — CLI flags, standalone runtime, task scopes
-  - `bundle` — manifest, Ed25519 signing, zip packaging, archive read-back
+  - `bundle` — manifest, Ed25519 signing, `.fnplugin` packaging, archive read-back
   - `control` — `ConnectorPluginControl` server
   - `sync`, `http_gateway` — target gateway push/heartbeat
   - `protect` — `SocketProtectClient`, protected dialer, and HTTP client
@@ -33,7 +33,7 @@ Clash aliases: `just build-clash`, `just package-clash`, `just build-clash-andro
 ```bash
 cargo run -p fastnet-plugin-clash -- --fastnet-plugin-manifest
 cargo run -p fastnet-plugin-clash -- \
-  --pack-zip dist/fastnet-plugin-clash.zip \
+  --pack-bundle dist/fastnet-plugin-clash.fnplugin \
   --publisher github.com:0x8000/fastnet-plugins \
   --signing-key "$FASTNET_PLUGIN_SIGNING_KEY_FILE"
 cargo run -p fastnet-plugin-clash -- \

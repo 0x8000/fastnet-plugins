@@ -4,8 +4,8 @@ set shell := ["bash", "-c"]
 build:
     cargo build --release -p fastnet-plugin-clash
 
-# Packages the release binary into a signed fixed-layout FastNet plugin `.zip` bundle
-# ready for drag-and-drop installation in `/settings/connectors`.
+# Packages the release binary into a signed fixed-layout FastNet `.fnplugin` bundle
+# ready for double-click or drag-and-drop installation in `/settings/connectors`.
 [working-directory(source_directory())]
 package: build
     #!/usr/bin/env bash
@@ -21,7 +21,7 @@ package: build
         amd64) ARCH="x86_64" ;;
     esac
     mkdir -p dist
-    ../target/release/fastnet-plugin-clash --pack-zip "dist/fastnet-plugin-clash-${OS}-${ARCH}.zip"
+    ../target/release/fastnet-plugin-clash --pack-bundle "dist/fastnet-plugin-clash-${OS}-${ARCH}.fnplugin"
 
 # Atomically installs the standalone fastnet-plugin-clash binary into FastNet's
 # update-safe user plugin directory (outside FastNet's application bundle/install dir).

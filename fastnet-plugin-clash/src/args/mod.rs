@@ -2,11 +2,12 @@
 mod tests;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Parser;
 use fastnet_plugin_sdk::{
-    CommonPluginArgs, PluginPublisher, current_platform_key, utils::default_plugin_state_dir,
+    CommonPluginArgs, PluginBundleReader, PluginPublisher, current_platform_key,
+    utils::default_plugin_state_dir,
 };
 
 use crate::engine::ClashEngineConfig;
@@ -20,19 +21,19 @@ pub struct Args {
     #[command(flatten)]
     pub common: CommonPluginArgs,
 
-    /// Packages this executable into a signed fixed-layout FastNet plugin `.zip` bundle and exits.
+    /// Packages this executable into a signed fixed-layout FastNet `.fnplugin` bundle and exits.
     #[arg(long, conflicts_with_all = ["install", "uninstall"])]
-    pub pack_zip: Option<PathBuf>,
+    pub pack_bundle: Option<PathBuf>,
 
-    /// Publisher domain or `github.com:owner/repo` for `--pack-zip`. Omit for a self-signed bundle.
+    /// Publisher domain or `github.com:owner/repo` for `--pack-bundle`. Omit for a self-signed bundle.
     #[arg(long, env = "FASTNET_PLUGIN_PUBLISHER")]
     pub publisher: Option<String>,
 
-    /// Optional Ed25519 PKCS#8 base64 key file used (or created) when `--pack-zip` signs a bundle.
+    /// Optional Ed25519 PKCS#8 base64 key file used (or created) when `--pack-bundle` signs a bundle.
     #[arg(long, env = "FASTNET_PLUGIN_SIGNING_KEY")]
     pub signing_key: Option<PathBuf>,
 
-    /// Optional repeatable `<os>-<arch>=<path>` executable overrides for `--pack-zip` cross-compiled or multi-platform bundles.
+    /// Optional repeatable `<os>-<arch>=<path>` executable overrides for `--pack-bundle` cross-compiled or multi-platform bundles.
     #[arg(long = "binary", value_name = "PLATFORM=PATH")]
     pub pack_binaries: Vec<String>,
 
@@ -98,7 +99,16 @@ impl Args {
         self.common.normalized_control_addr()
     }
 
-    /// Parses `--publisher` / `FASTNET_PLUGIN_PUBLISHER` when packaging a `.zip` bundle.
+    /// Validates `--pack-bundle` carries the canonical `.fnplugin` extension before touching disk.
+    pub fn validated_pack_bundle(&self) -> anyhow::Result<Option<&Path>> {
+        let Some(path) = self.pack_bundle.as_deref() else {
+            return Ok(None);
+        };
+        PluginBundleReader::validate_bundle_path(path)?;
+        Ok(Some(path))
+    }
+
+    /// Parses `--publisher` / `FASTNET_PLUGIN_PUBLISHER` when packaging a `.fnplugin` bundle.
     pub fn parsed_publisher(&self) -> anyhow::Result<Option<PluginPublisher>> {
         self.publisher
             .as_deref()
@@ -109,7 +119,7 @@ impl Args {
             .transpose()
     }
 
-    /// Resolves platform executable mappings for `--pack-zip`, defaulting to the running binary.
+    /// Resolves platform executable mappings for `--pack-bundle`, defaulting to the running binary.
     pub fn resolved_pack_binaries(&self) -> anyhow::Result<BTreeMap<String, PathBuf>> {
         let mut map = BTreeMap::new();
         if self.pack_binaries.is_empty() {

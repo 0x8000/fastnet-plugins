@@ -94,14 +94,30 @@ fn publisher_parser_accepts_canonical_domains_and_github_repos_and_rejects_unsaf
         );
     }
 
+    let max_label = format!("{}.example.com", "a".repeat(63));
+    let max_host_253 = format!(
+        "{}.{}.{}.{}.com",
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63),
+        "d".repeat(57)
+    );
+    assert_eq!(max_host_253.len(), 253);
+    let max_owner = format!("github.com:{}/repo", "a".repeat(39));
+    let max_repo = format!("github.com:owner/{}", "r".repeat(100));
+    for valid_max in [&max_label, &max_host_253, &max_owner, &max_repo] {
+        PluginPublisher::parse(valid_max).expect("exact max length publisher must pass");
+    }
+
     let overlong_label = format!("{}.example.com", "a".repeat(64));
     let overlong_host = format!(
         "{}.{}.{}.{}.com",
         "a".repeat(63),
         "b".repeat(63),
         "c".repeat(63),
-        "d".repeat(63)
+        "d".repeat(58)
     );
+    assert_eq!(overlong_host.len(), 254);
     let overlong_owner = format!("github.com:{}/repo", "a".repeat(40));
     let overlong_repo = format!("github.com:owner/{}", "r".repeat(101));
     for rejected in [
@@ -116,18 +132,26 @@ fn publisher_parser_accepts_canonical_domains_and_github_repos_and_rejects_unsaf
         );
     }
 
-    for invalid_legacy in [
-        "domain:Plugins.Example",
-        "github:Alice/Plugins",
-        "domain:localhost",
-        "domain:example.com:443",
-        "gitlab:alice/plugins",
-        "domain:",
-        "plugins.example.com",
+    for (invalid_legacy, expected_err) in [
+        (
+            "domain:Plugins.Example",
+            "non-canonical legacy plugin authority",
+        ),
+        (
+            "github:Alice/Plugins",
+            "non-canonical legacy plugin authority",
+        ),
+        ("domain:localhost", "public DNS hostname"),
+        ("domain:example.com:443", "invalid legacy plugin authority"),
+        ("gitlab:alice/plugins", "invalid legacy plugin authority"),
+        ("domain:", "invalid legacy plugin authority"),
+        ("plugins.example.com", "invalid legacy plugin authority"),
     ] {
+        let err = PluginPublisher::from_legacy_authority(invalid_legacy)
+            .expect_err("invalid legacy authority must fail");
         assert!(
-            PluginPublisher::from_legacy_authority(invalid_legacy).is_err(),
-            "expected invalid legacy authority {invalid_legacy:?} to fail"
+            err.to_string().contains(expected_err),
+            "{invalid_legacy:?}: expected {expected_err:?}, got {err}"
         );
     }
 }
@@ -143,8 +167,8 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
         write_fake_binary(temp.path(), b"#!/bin/sh\necho ok\n"),
     );
 
-    let zip_path = temp.path().join("clash-auth.zip");
-    let inspected = PluginBundlePackager::pack_signed_zip(
+    let bundle_path = temp.path().join("clash-auth.fnplugin");
+    let inspected = PluginBundlePackager::pack_signed_bundle(
         PluginBundlePackInput {
             manifest: sample_manifest(),
             platform_binaries: bins,
@@ -153,9 +177,9 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
             publisher: Some(publisher),
         },
         &key,
-        &zip_path,
+        &bundle_path,
     )
-    .expect("pack zip with publisher");
+    .expect("pack bundle with publisher");
     assert_eq!(
         inspected.signer.publisher.as_deref(),
         Some("plugins.example.com")
@@ -187,10 +211,10 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
     );
 
     // Modifying signer.publisher without re-signing must fail Ed25519 verification.
-    let tampered_zip = temp.path().join("tampered-publisher.zip");
+    let tampered_bundle = temp.path().join("tampered-publisher.fnplugin");
     {
-        let mut src = zip::ZipArchive::new(File::open(&zip_path).expect("open")).expect("zip");
-        let mut dst = zip::ZipWriter::new(File::create(&tampered_zip).expect("create"));
+        let mut src = zip::ZipArchive::new(File::open(&bundle_path).expect("open")).expect("zip");
+        let mut dst = zip::ZipWriter::new(File::create(&tampered_bundle).expect("create"));
         let mut tampered_manifest = inspected.manifest.clone();
         tampered_manifest.signer.as_mut().expect("signer").publisher =
             Some("evil.example.com".to_string());
@@ -207,7 +231,7 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
         }
         dst.finish().expect("finish");
     }
-    let tamper_err = PluginBundleReader::inspect_zip_path(&tampered_zip)
+    let tamper_err = PluginBundleReader::inspect_bundle_path(&tampered_bundle)
         .expect_err("tampered publisher must fail Ed25519 verification");
     assert!(
         tamper_err
@@ -225,7 +249,7 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
         let bytes = serde_json::to_vec_pretty(&v1).expect("encode v1");
         let sig = format!("{}\n", key.sign_manifest(&bytes));
         let out = temp.path().join(filename);
-        let mut src = zip::ZipArchive::new(File::open(&zip_path).expect("open")).expect("zip");
+        let mut src = zip::ZipArchive::new(File::open(&bundle_path).expect("open")).expect("zip");
         let mut dst = zip::ZipWriter::new(File::create(&out).expect("create"));
         dst.start_file(BUNDLE_MANIFEST_FILE, SimpleFileOptions::default())
             .expect("start v1 manifest");
@@ -243,7 +267,7 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
     };
 
     let v1_display_only = write_signed_v1(
-        "v1-display-only.zip",
+        "v1-display-only.fnplugin",
         serde_json::json!({
             "publisher": "plugins.example.com",
             "public_key": key.public_key_base64(),
@@ -251,11 +275,11 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
         }),
     );
     let inspected_v1_display =
-        PluginBundleReader::inspect_zip_path(&v1_display_only).expect("inspect v1 display-only");
+        PluginBundleReader::inspect_bundle_path(&v1_display_only).expect("inspect v1 display-only");
     assert_eq!(inspected_v1_display.signer.publisher, None);
 
     let v1_with_authority = write_signed_v1(
-        "v1-with-authority.zip",
+        "v1-with-authority.fnplugin",
         serde_json::json!({
             "publisher": "Display Name",
             "authority": "github:0x8000/fastnet-plugins",
@@ -264,9 +288,28 @@ fn pack_binds_publisher_rejects_tampering_and_translates_legacy_v1_manifests() {
         }),
     );
     let inspected_v1_auth =
-        PluginBundleReader::inspect_zip_path(&v1_with_authority).expect("inspect v1 authority");
+        PluginBundleReader::inspect_bundle_path(&v1_with_authority).expect("inspect v1 authority");
     assert_eq!(
         inspected_v1_auth.signer.publisher.as_deref(),
         Some("github.com:0x8000/fastnet-plugins")
+    );
+
+    let v1_invalid_authority = write_signed_v1(
+        "v1-invalid-authority.fnplugin",
+        serde_json::json!({
+            "publisher": "Display Name",
+            "authority": "github:Alice/FastNet-Plugins",
+            "public_key": key.public_key_base64(),
+            "algorithm": "ed25519",
+        }),
+    );
+    let invalid_v1_err = format!(
+        "{:#}",
+        PluginBundleReader::inspect_bundle_path(&v1_invalid_authority)
+            .expect_err("non-canonical v1 authority must fail")
+    );
+    assert!(
+        invalid_v1_err.contains("non-canonical legacy plugin authority"),
+        "{invalid_v1_err}"
     );
 }

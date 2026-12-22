@@ -22,7 +22,7 @@ fn default_format_version() -> u32 {
     ORIGINAL_BUNDLE_FORMAT_VERSION
 }
 
-/// Canonical `manifest.json` schema shared between signed desktop `.zip` bundles
+/// Canonical `manifest.json` schema shared between signed desktop `.fnplugin` bundles
 /// and Android companion APKs (`assets/fastnet-plugin/manifest.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginBundleManifest {
@@ -53,10 +53,10 @@ pub struct PluginBundleManifest {
     pub auth: ConnectorAuthCapabilities,
     /// Network routing capabilities supported by this connector.
     pub network: ConnectorNetworkCapabilities,
-    /// Ed25519 publisher identity (mandatory in desktop `.zip` bundles; optional in Android APKs).
+    /// Ed25519 publisher identity (mandatory in desktop `.fnplugin` bundles; optional in Android APKs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signer: Option<PluginBundleSigner>,
-    /// Per-platform executable paths and SHA-256 digests inside desktop `.zip` bundles.
+    /// Per-platform executable paths and SHA-256 digests inside desktop `.fnplugin` bundles.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub entrypoints: BTreeMap<String, PluginBundleEntrypoint>,
     /// Optional SHA-256 digest of `icon.svg` when bundled at the archive root.
@@ -95,7 +95,7 @@ impl PluginBundleManifest {
         Ok(manifest)
     }
 
-    /// Validates common fields shared by desktop `.zip` manifests and Android APK asset manifests.
+    /// Validates common fields shared by desktop `.fnplugin` manifests and Android APK asset manifests.
     pub fn validate_common(&self) -> anyhow::Result<()> {
         if !matches!(
             self.format_version,
@@ -170,7 +170,7 @@ impl PluginBundleManifest {
         Ok(())
     }
 
-    /// Validates a signed desktop `.zip` manifest (requires `signer` and non-empty `entrypoints`).
+    /// Validates a signed desktop `.fnplugin` manifest (requires `signer` and non-empty `entrypoints`).
     pub fn validate_for_bundle(&self) -> anyhow::Result<PluginBundleSigner> {
         self.validate_common()?;
         let signer = self

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Package one desktop fastnet-plugin-clash binary into a signed plugin zip.
+# Package one desktop fastnet-plugin-clash binary into a signed .fnplugin bundle.
 set -euo pipefail
 
 if [ "$#" -ne 4 ]; then
-  echo "usage: package_desktop_bundle.sh <binary> <zip> <platform-key> <archive-name>" >&2
+  echo "usage: package_desktop_bundle.sh <binary> <bundle.fnplugin> <platform-key> <archive-name>" >&2
   exit 2
 fi
 
 binary=$1
-zip_path=$2
+bundle_path=$2
 platform_key=$3
 archive_name=$4
 
@@ -40,7 +40,7 @@ if [ -n "$(printf '%s' "${FASTNET_PLUGIN_SIGNING_KEY:-}" | tr -d '[:space:]')" ]
     key_arg="$(cygpath -w "$key_file")"
   fi
   "$binary" \
-    --pack-zip "$zip_path" \
+    --pack-bundle "$bundle_path" \
     --publisher github.com:0x8000/fastnet-plugins \
     --signing-key "$key_arg"
 else
@@ -50,7 +50,7 @@ else
   if command -v cygpath >/dev/null 2>&1; then
     key_arg="$(cygpath -w "$ephemeral")"
   fi
-  "$binary" --pack-zip "$zip_path" --signing-key "$key_arg"
+  "$binary" --pack-bundle "$bundle_path" --signing-key "$key_arg"
 fi
 
 if command -v python3 >/dev/null 2>&1; then
@@ -59,7 +59,7 @@ else
   py=python
 fi
 
-BUNDLE_ZIP="$zip_path" \
+BUNDLE_PATH="$bundle_path" \
 PLATFORM_KEY="$platform_key" \
 ARCHIVE_NAME="$archive_name" \
 BUNDLE_SIGNED="$signed" \
@@ -73,7 +73,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path("scripts").resolve()))
 from sync_cargo_lock_versions import decode_publisher_key, load_publisher_keys
 
-zip_path = Path(os.environ["BUNDLE_ZIP"])
+bundle_path = Path(os.environ["BUNDLE_PATH"])
+if bundle_path.suffix.lower() != ".fnplugin":
+    raise SystemExit(f"{bundle_path} must use the .fnplugin extension")
 platform = os.environ["PLATFORM_KEY"]
 archive_name = os.environ["ARCHIVE_NAME"]
 signed = os.environ["BUNDLE_SIGNED"] == "1"
@@ -83,11 +85,11 @@ required = {
     "help.md",
     f"bin/{platform}/{archive_name}",
 }
-with zipfile.ZipFile(zip_path) as bundle:
+with zipfile.ZipFile(bundle_path) as bundle:
     names = set(bundle.namelist())
     missing = sorted(required - names)
     if missing:
-        raise SystemExit(f"{zip_path} is missing {missing}")
+        raise SystemExit(f"{bundle_path} is missing {missing}")
     manifest = json.loads(bundle.read("manifest.json"))
 if signed:
     signer = manifest.get("signer") or {}
@@ -103,5 +105,5 @@ if signed:
         raise SystemExit(
             "manifest signer.public_key is not listed in .well-known/fastnet-plugins.json"
         )
-print(f"verified {zip_path}")
+print(f"verified {bundle_path}")
 PY
