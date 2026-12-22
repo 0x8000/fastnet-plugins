@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/0x8000/fastnet-plugins/compare/v0.2.4...v0.2.5) (2026-12-22)
+
+
+### Features
+
+* **bundle:** switch desktop plugin bundles to .fnplugin ([ca6412b](https://github.com/0x8000/fastnet-plugins/commit/ca6412b95ccc8962d3078490ec2b653822b7e41f))
+
 ## [0.2.4](https://github.com/0x8000/fastnet-plugins/compare/v0.2.3...v0.2.4) (2026-12-21)
 
 

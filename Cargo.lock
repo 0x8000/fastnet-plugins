@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "fastnet-plugin-api"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "serde",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "fastnet-plugin-clash"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "fastnet-plugin-sdk"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "async-trait",
